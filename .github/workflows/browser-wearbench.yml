@@ -55,6 +55,7 @@ jobs:
           npm run dev -- --port 4173 > /tmp/wearbench-vite.log 2>&1 &
           sleep 5
           node scripts/smoke_browser.mjs
+          node scripts/smoke_boxing.mjs
       - name: Save browser screenshot
         if: always()
         uses: actions/upload-artifact@v4
@@ -63,6 +64,7 @@ jobs:
           path: |
             browser/smoke.png
             browser/smoke-failed.png
+            browser/boxing-smoke.png
           if-no-files-found: ignore
       - uses: actions/upload-pages-artifact@v3
         with:
