@@ -22,12 +22,12 @@ jobs:
         with:
           repository: AlexArutiunian/qwen-unitree-action-dataset-preview
           path: _web_model_source
-          ref: main
+          ref: 568384308a6fef49eee7551b1fe76a6025de7a04
       - uses: actions/checkout@v4
         with:
           repository: unitreerobotics/unitree_rl_mjlab
           path: _walking_source
-          ref: main
+          ref: 1425b15f73bd4095f0df53709d7c389c3eb9e790
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
