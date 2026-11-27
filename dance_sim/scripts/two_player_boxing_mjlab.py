@@ -169,6 +169,8 @@ def main() -> None:
   p.add_argument("--turn-torque", type=float, default=16.0)
   p.add_argument("--device", default="cuda:0")
   p.add_argument("--control-hz", type=int, choices=(25, 50), default=25)
+  p.add_argument("--opponent-phase-offset-s", type=float, default=0.0,
+                 help="Start player two this many seconds later in the motion cycle")
   p.add_argument("--autotest", action="store_true")
   a = p.parse_args()
 
@@ -184,8 +186,20 @@ def main() -> None:
              for key, value in data.items()}
     out["fps"] = np.array([25.0])
     np.savez_compressed(motion_source, **out)
+  opponent_source = motion_source
+  offset_frames = round(a.opponent_phase_offset_s * a.control_hz)
+  if offset_frames:
+    opponent_source = work / "motion_opponent_shifted.npz"
+    with np.load(motion_source) as data:
+      frame_count = data["joint_pos"].shape[0]
+      shifted = {
+        key: (np.roll(value, -offset_frames, axis=0)
+              if value.ndim and value.shape[0] == frame_count else value.copy())
+        for key, value in data.items()
+      }
+    np.savez_compressed(opponent_source, **shifted)
   transformed_motion(motion_source, ma, -a.separation / 2, False)
-  transformed_motion(motion_source, mb, a.separation / 2, True)
+  transformed_motion(opponent_source, mb, a.separation / 2, True)
 
   cfg = load_env_cfg("Unitree-G1-Tracking-No-State-Estimation", play=True)
   robot_cfg = cfg.scene.entities["robot"]
@@ -224,6 +238,7 @@ def main() -> None:
   env.get_observations = lambda: env.obs_buf  # type: ignore[attr-defined,method-assign]
   policy = KeyboardBoxingPolicy(env, a.checkpoint, a.move_force, a.turn_torque)
   print(f"Held-key polling: {'X11 active' if policy.held_keys.available else 'timer fallback'}")
+  print(f"Opponent phase offset: {a.opponent_phase_offset_s:.2f} s ({offset_frames} frames)")
   if a.autotest:
     for force in (40.0, 50.0, 60.0, 70.0, 80.0):
       env.reset()
