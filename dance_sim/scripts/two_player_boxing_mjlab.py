@@ -89,6 +89,7 @@ class KeyboardBoxingPolicy:
     # [forward/backward, left/right yaw]
     self.commands = {"a": torch.zeros(2, device=env.device), "b": torch.zeros(2, device=env.device)}
     self.active_steps = {"a": 0, "b": 0}
+    self.script_commands: dict[str, tuple[float, float]] | None = None
 
   def on_key(self, key: int) -> None:
     mapping = {
@@ -119,7 +120,11 @@ class KeyboardBoxingPolicy:
     return torch.stack((1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + w * z)), dim=-1)
 
   def _forces(self) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-    if self.held_keys.available:
+    if self.script_commands is not None:
+      for player in ("a", "b"):
+        self.commands[player] = torch.tensor(self.script_commands[player], device=self.env.device)
+        self.active_steps[player] = int(self.script_commands[player] != (0.0, 0.0))
+    elif self.held_keys.available:
       pressed = self.held_keys.pressed()
       a_forward = float(keys.KEY_W in pressed) - float(keys.KEY_S in pressed)
       a_turn = float(keys.KEY_A in pressed) - float(keys.KEY_D in pressed)
@@ -165,13 +170,15 @@ def main() -> None:
   p.add_argument("--checkpoint", type=Path, required=True)
   p.add_argument("--motion", type=Path, required=True)
   p.add_argument("--separation", type=float, default=0.85)
-  p.add_argument("--move-force", type=float, default=40.0)
-  p.add_argument("--turn-torque", type=float, default=16.0)
+  p.add_argument("--move-force", type=float, default=15.0)
+  p.add_argument("--turn-torque", type=float, default=8.0)
   p.add_argument("--device", default="cuda:0")
   p.add_argument("--control-hz", type=int, choices=(25, 50), default=25)
   p.add_argument("--opponent-phase-offset-s", type=float, default=0.0,
                  help="Start player two this many seconds later in the motion cycle")
   p.add_argument("--autotest", action="store_true")
+  p.add_argument("--scripted-test", action="store_true",
+                 help="Run a deterministic 30 s two-player control stability test without a viewer")
   a = p.parse_args()
 
   work = Path("/tmp/two_player_boxing")
@@ -262,6 +269,47 @@ def main() -> None:
         max_shift[0] = max(max_shift[0], float(torch.linalg.vector_norm(pa[:2] - start_a)))
         max_shift[1] = max(max_shift[1], float(torch.linalg.vector_norm(pb[:2] - start_b)))
       print(f"AUTOTEST force={force:.0f}N min_z={min_z} max_shift={max_shift}")
+    env.close()
+    return
+  if a.scripted_test:
+    policy.script_commands = {"a": (0.0, 0.0), "b": (0.0, 0.0)}
+    torso_a = policy.robot_a.body_names.index("torso_link")
+    torso_b = policy.robot_b.body_names.index("torso_link")
+    min_pelvis = [10.0, 10.0]
+    min_torso = [10.0, 10.0]
+    fall_hold = [0, 0]
+    fall_step: list[int | None] = [None, None]
+    total_steps = 30 * a.control_hz
+    for step in range(total_steps):
+      if step < 3 * a.control_hz:
+        commands = {"a": (0.0, 0.0), "b": (0.0, 0.0)}
+      else:
+        phase = (step - 3 * a.control_hz) % (7 * a.control_hz)
+        if phase < 2 * a.control_hz:
+          commands = {"a": (1.0, 0.0), "b": (1.0, 0.0)}
+        elif phase < 3 * a.control_hz:
+          commands = {"a": (0.0, 1.0), "b": (0.0, -1.0)}
+        elif phase < 5 * a.control_hz:
+          commands = {"a": (-1.0, 0.0), "b": (-1.0, 0.0)}
+        else:
+          commands = {"a": (0.0, 0.0), "b": (0.0, 0.0)}
+      policy.script_commands = commands
+      with torch.no_grad():
+        env.step(policy(env.obs_buf))
+      pelvis = [float(policy.robot_a.data.root_link_pos_w[0, 2]),
+                float(policy.robot_b.data.root_link_pos_w[0, 2])]
+      torso = [float(policy.robot_a.data.body_link_pos_w[0, torso_a, 2]),
+               float(policy.robot_b.data.body_link_pos_w[0, torso_b, 2])]
+      for i in range(2):
+        min_pelvis[i] = min(min_pelvis[i], pelvis[i]); min_torso[i] = min(min_torso[i], torso[i])
+        fall_hold[i] = fall_hold[i] + 1 if pelvis[i] < 0.35 and torso[i] < 0.30 else 0
+        if fall_step[i] is None and fall_hold[i] >= round(0.5 * a.control_hz):
+          fall_step[i] = step
+    print({"test_s": 30, "control_hz": a.control_hz, "move_force_n": a.move_force,
+           "turn_torque_nm": a.turn_torque, "min_pelvis_z": min_pelvis,
+           "min_torso_z": min_torso, "fall_time_s":
+           [None if step is None else step / a.control_hz for step in fall_step],
+           "passed": all(step is None for step in fall_step)})
     env.close()
     return
   print("P1: W/A/S/D | P2: arrow keys | Space: pause | Enter: reset")
