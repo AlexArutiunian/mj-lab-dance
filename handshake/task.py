@@ -63,6 +63,10 @@ class GreetingCommand(CommandTerm):
         self.active = torch.zeros(self.num_envs, device=self.device)
         self.receiver = None
         self.last_q = self.nominal[:, self.ids].clone()
+        self.bounds = torch.tensor(LIMITS, device=self.device)
+        self.arm_mask = torch.tensor([name.startswith("right_") and any(
+            k in name for k in ("shoulder", "elbow", "wrist"))
+            for name in self.robot.joint_names], device=self.device)
         self.metrics["mean_palm_error"] = torch.zeros(self.num_envs, device=self.device)
         self.metrics["contact_fraction"] = torch.zeros_like(self.active)
 
@@ -114,8 +118,7 @@ class GreetingCommand(CommandTerm):
             target = torch.lerp(self.nominal[:, self.ids], self.goal, blend[:, None])
             target[:, 0] += .10 * torch.sin(2.5 * t + self.phase_offset) * blend
             target[:, 3] += .08 * torch.sin(2.5 * t + self.phase_offset) * blend
-        bounds = torch.tensor(LIMITS, device=self.device)
-        target = torch.clamp(target, min=bounds[:, 0], max=bounds[:, 1])
+        target = torch.clamp(target, min=self.bounds[:, 0], max=self.bounds[:, 1])
         # Rate limiting is for simulation consistency only.
         self.last_q += (target - self.last_q).clamp(-1.5 * DT, 1.5 * DT)
         q = self.nominal.clone()
@@ -180,9 +183,7 @@ def unwanted_contact(env):
 def posture(env):
     c = term(env)
     d = c.robot.data
-    mask = torch.tensor([not name.startswith("right_") or not any(
-        k in name for k in ("shoulder", "elbow", "wrist"))
-        for name in c.robot.joint_names], device=env.device)
+    mask = ~c.arm_mask
     error = (d.joint_pos - d.default_joint_pos).square()
     weights = torch.where(mask[None, :], 1., (1. - c.active[:, None]) * 2.)
     return torch.exp(-(error * weights).sum(-1) / .35)
@@ -201,11 +202,11 @@ def unsafe_sim(env):
             | (peak_force(env, "hand_other") > 30.))
 
 
-def contact_sensor(name, primary, secondary, second_any=False):
+def contact_sensor(name, primary, secondary):
     return ContactSensorCfg(
         name=name, primary=primary, secondary=secondary,
         fields=("found", "force"), reduce="maxforce", num_slots=1,
-        secondary_policy="any" if second_any else "first", history_length=4)
+        secondary_policy="error", history_length=4)
 
 
 def make_env(num_envs=1, teleop=False):
@@ -230,7 +231,7 @@ def make_env(num_envs=1, teleop=False):
     cfg.scene.sensors = (
         contact_sensor("hand_contact", hand("robot"), hand("partner")),
         contact_sensor("other_contact", others("robot"), whole("partner")),
-        contact_sensor("hand_other", hand("robot"), others("partner"), True),
+        contact_sensor("hand_other", others("partner"), hand("robot")),
     )
     old = cfg.observations["actor"].terms
     actor = {k: old[k] for k in ("base_ang_vel", "projected_gravity")}
@@ -243,7 +244,8 @@ def make_env(num_envs=1, teleop=False):
                     enable_corruption=False, history_length=1),
     }
     cfg.commands = {"greeting": GreetingCommandCfg(
-        resampling_time_range=(EPISODE_S + 1., EPISODE_S + 1.), teleop=teleop)}
+        resampling_time_range=(3601., 3601.) if teleop else
+        (EPISODE_S + 1., EPISODE_S + 1.), teleop=teleop)}
     cfg.events = {"reset_scene": EventTermCfg(
         func=base_mdp.reset_scene_to_default, mode="reset")}
     cfg.curriculum = {}

@@ -26,3 +26,7 @@ dance_sim/external/unitree_rl_mjlab/
 .vscode/
 *~
 .DS_Store
+
+# Local greeting experiment outputs
+/handshake_runs/
+/handshake/**/__pycache__/

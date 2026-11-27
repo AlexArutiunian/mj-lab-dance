@@ -19,6 +19,8 @@ def main():
                 active = t % 8. < 5.
                 q = [-.55 + .15 * math.sin(t), -.08, .10,
                      .72 + .15 * math.sin(t), 0., 0., 0.]
+                if not active:
+                    q = [.35, -.18, 0., .87, 0., 0., 0.]
                 sock.sendto(json.dumps(dict(seq=seq, active=active, q=q)).encode(),
                             ("127.0.0.1", args.port))
                 seq += 1
