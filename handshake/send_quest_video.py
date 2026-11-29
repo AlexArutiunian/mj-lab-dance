@@ -54,7 +54,7 @@ def main():
             sent+=1;window_count+=1
             if now-report>5:
                 import numpy as np
-                print(f'720p live: {window_count/(now-report):.1f}FPS confirmed={confirmed}/{sent} '
+                print(f'{args.width}x{args.height} live: {window_count/(now-report):.1f}FPS confirmed={confirmed}/{sent} '
                       f'encode={np.median(encodings):.1f}ms transfer+decode={np.median(roundtrips):.1f}ms '
                       f'JPEG={np.mean(sizes)/1024:.0f}KiB uploaded={uploaded} upload_age={upload_age} XR_ticks={ticks}',flush=True)
                 Path(args.status_file).write_text(json.dumps(dict(timestamp=time.monotonic(),

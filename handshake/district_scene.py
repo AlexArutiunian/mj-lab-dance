@@ -5,6 +5,7 @@ import xml.etree.ElementTree as ET
 import mujoco
 import numpy as np
 from .district_assets import ROOT,box,numbers
+from .district_layout import EXTRA_HOUSES,VENUES,FREIGHT,CAR_PARKS
 
 
 def scaled_asset(slug,scale=(1,1,1)):
@@ -29,7 +30,7 @@ def add_district(spec,scene_path):
     def attach(slug,name,pos,yaw=0,scale=(1,1,1)):
         child=scaled_asset(slug,scale);frame=spec.worldbody.add_frame(name=name+'_frame',pos=pos,quat=[np.cos(yaw/2),0,0,np.sin(yaw/2)])
         spec.attach(child,prefix=name+'_',frame=frame);info['assets'].append(dict(asset=slug,name=name,pos=pos));return name
-    for index,y in [(0,22),(2,38),(1,66)]:
+    for index,y in EXTRA_HOUSES:
         path=base/f'train_{index}_ceiling.xml';house,doors=house_spec(path)
         # Extra houses retain articulated fixtures; portable clutter is fixed to
         # avoid simulating hundreds of unobserved free objects in distant rooms.
@@ -82,7 +83,7 @@ def add_district(spec,scene_path):
             solid(name+f'_lintel{middle}',[x+hx,middle,2.78],[.09,width/2,.22]);cursor=middle+width/2
         if cursor<y+hy:solid(name+'_front_end',[x+hx,(cursor+y+hy)/2,1.5],[.09,(y+hy-cursor)/2,1.5])
         info['zones'][name]={'center':[x,y],'half':half}
-    room('restaurant',(-14,4),(6,6),[(4,1.35)])
+    room('restaurant',VENUES['restaurant']['center'],VENUES['restaurant']['half'],VENUES['restaurant']['openings'])
     attach('door','restaurant_door',[-8,4,0],np.pi/2,scale=(1.4,1,1.25))
     next(j for j in spec.joints if j.name=='restaurant_door_leaf_joint').range=[-1.8,0]
     label('restaurant','CAFE / BAR',[-7.85,4,3.2])
@@ -92,7 +93,7 @@ def add_district(spec,scene_path):
     for i,(x,y) in enumerate([(-11,0),(-11,8),(-16,8)]):
         attach('dining-table',f'dining{i}',[x,y,0])
         for j,dy in enumerate([-1.05,1.05]):attach('dining-chair',f'chair{i}_{j}',[x,y+dy,0],np.pi if dy<0 else 0)
-    room('entrance_hall',(-14,27),(6,9),[(21,2.5),(27,1.7),(33,3.3)])
+    room('entrance_hall',VENUES['entrance_hall']['center'],VENUES['entrance_hall']['half'],VENUES['entrance_hall']['openings'])
     attach('sliding-door','hall_sliding',[-8,21,0],np.pi/2,scale=(2.1,1,1.1))
     attach('entrance-turnstile','hall_turnstile',[-8,27,0],np.pi/2,scale=(1.25,1,1))
     attach('revolving-door','hall_revolving',[-8,33,0],np.pi/2,scale=(1.4,1.4,1))
@@ -102,14 +103,14 @@ def add_district(spec,scene_path):
     next(j for j in spec.joints if j.name=='hall_swing0_leaf_joint').range=[0,1.8]
     next(j for j in spec.joints if j.name=='hall_swing1_leaf_joint').range=[-1.8,0]
     attach('saloon-doors','hall_saloon',[-18,27,0],np.pi/2)
-    room('workshop',(-14,48),(6,6),[(48,2.1)])
+    room('workshop',VENUES['workshop']['center'],VENUES['workshop']['half'],VENUES['workshop']['openings'])
     attach('saloon-doors','workshop_entry',[-8,48,0],np.pi/2)
     label('workshop','WORKSHOP',[-7.85,48,3.2])
     for i,y in enumerate([45,48,51]):attach('workbench',f'bench{i}',[-18,y,0],np.pi/2)
     attach('industrial-control-panel','control_panel',[-15,52,0])
     attach('electrical-cabinet','electrical',[-18,52,0])
-    for i,y in enumerate([12,40,57]):attach('1970s-sedan',f'parked_car{i}',[-3.8,y,0])
-    attach('train-wagon','freight_wagon',[-16,76,0])
+    for i,(x,y) in enumerate(CAR_PARKS):attach('1970s-sedan',f'parked_car{i}',[x,y,0])
+    attach('train-wagon','freight_wagon',[*FREIGHT,0])
     solid('station_platform',[-12.8,76,.55],[1.5,7,.55],(.48,.47,.43,1))
     # Accessible 1:10 platform ramp. The walking policy is not claimed to handle it.
     ramp=solid('platform_ramp',[-12.8,63.5,.55],[1.5,5.53,.06],(.48,.47,.43,1));angle=np.arctan(.1)

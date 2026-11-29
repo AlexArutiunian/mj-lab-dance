@@ -74,14 +74,8 @@ def compose_world(robot_xml,scene_path,second_house=False,district=False):
     house,doors=house_spec(scene_path)
     # Face the exterior entrance towards the street. Source houses use -Y
     # as their front normal; -90 degrees makes this -X in our world.
-    path=Path(scene_path)
-    original=ET.parse(path).getroot()
-    meta=json.loads(path.with_name(path.stem.removesuffix('_ceiling')+'_metadata.json').read_text())
-    entry_x=0.
-    for name,info in meta['objects'].items():
-        if info.get('category')=='Doorway' and info.get('room_id')==1:
-            body=original.find(f'worldbody/body[@name="{name}"]')
-            if body is not None:entry_x=float(body.get('pos','0 0 0').split()[0]);break
+    from .district_layout import original_house_offset
+    entry_x=original_house_offset(scene_path)
     for index in range(2 if second_house and not district else 1):
         frame=spec.worldbody.add_frame(name=f'house_frame_{index}',
             pos=[5.,entry_x+index*18,0.],quat=[np.sqrt(.5),0,0,-np.sqrt(.5)])

@@ -52,14 +52,24 @@ def main():
     serial = args.host + ':5555' if args.host + ':5555' in serials else next(iter(serials), None)
     if serial is None:
         raise SystemExit('Quest не найден. Включи его, подключи USB и разреши USB debugging. Затем повтори sh run.sh.')
+    # Update the native app when the local checkpoint APK changes, not each launch.
+    import hashlib
+    apk = ROOT / 'handshake_runs/checkpoints/20261129-quest-menu/G1Teleop.apk'
+    marker = '/data/local/tmp/g1-teleop-apk.sha256'
     result = adb('-s', serial, 'shell', 'pm', 'path', PACKAGE)
-    if 'package:' not in result.stdout:
-        apk = ROOT / 'handshake_runs/checkpoints/20261129-quest-menu/G1Teleop.apk'
-        if not apk.exists():
-            raise SystemExit('Приложение G1Teleop не установлено; резервный APK не найден.')
-        result = adb('-s', serial, 'install', '-r', str(apk), timeout=90)
-        if result.returncode:
-            raise SystemExit(result.stdout + result.stderr)
+    installed = 'package:' in result.stdout
+    if apk.exists():
+        digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+        remote = adb('-s', serial, 'shell', 'cat', marker).stdout.strip() if installed else ''
+        if remote != digest:
+            print('Обновляю G1Teleop на Quest…', flush=True)
+            result = adb('-s', serial, 'install', '-r', str(apk), timeout=90)
+            if result.returncode or 'Success' not in result.stdout:
+                raise SystemExit(result.stdout + result.stderr)
+            adb('-s', serial, 'shell', 'mkdir', '-p', marker.rsplit('/', 1)[0])
+            adb('-s', serial, 'shell', 'sh', '-c', "'echo " + digest + ' > ' + marker + "'")
+    elif not installed:
+        raise SystemExit('Приложение G1Teleop не установлено; резервный APK не найден.')
     logs = ROOT / 'handshake_runs' / 'sessions' / time.strftime('%Y%m%d-%H%M%S')
     logs.mkdir(parents=True)
     env = os.environ.copy()
@@ -75,6 +85,8 @@ def main():
         ('capture', ['bash', 'handshake/run_fab_l.sh'], env),
         ('quest-main', ['bash', 'handshake/run_quest_wifi.sh', args.host], env),
         ('quest-fpv', ['bash', 'handshake/run_quest_fpv.sh', args.host], env),
+        ('map', [paths[3], '-u', '-m', 'handshake.map_server', '--quest-feed'] + (['--small'] if os.environ.get('G1_WORLD')=='small' else []), env),
+        ('quest-map', ['bash', 'handshake/run_quest_map.sh', args.host], env),
     ]
     children = []
     files = []

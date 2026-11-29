@@ -34,7 +34,7 @@ index 0ab317a..31ec930 100755
    <uses-permission android:name="com.oculus.permission.HAND_TRACKING" />
    <application
 diff --git a/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp b/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp
-index fd51a2d..d93e2bf 100755
+index fd51a2d..baeb62a 100755
 --- a/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp
 +++ b/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp
 @@ -28,6 +28,14 @@ Authors     :   John Kearney
@@ -52,7 +52,7 @@ index fd51a2d..d93e2bf 100755
  
  #include "XrApp.h"
  
-@@ -37,8 +45,41 @@ Authors     :   John Kearney
+@@ -37,8 +45,42 @@ Authors     :   John Kearney
  #include "Input/AxisRenderer.h"
  #include "Render/SimpleBeamRenderer.h"
  #include "Render/GeometryRenderer.h"
@@ -90,11 +90,12 @@ index fd51a2d..d93e2bf 100755
  class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
 +    G1VideoPanel g1VideoPanel_;
 +    G1VideoPanel g1FpvPanel_{1280,720,10086};
++    G1VideoPanel g1MapPanel_{900,1100,10087};
 +    G1HandUi g1HandUi_;
     public:
      static constexpr std::string_view sampleExplanation =
          "OpenXR Body / Face / Eye Social SDK Sample                        \n"
-@@ -61,14 +102,17 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -61,14 +103,17 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
      // Returns a list of OpenXr extensions needed for this app
      virtual std::vector<const char*> GetExtensions() override {
          std::vector<const char*> extensions = XrApp::GetExtensions();
@@ -114,7 +115,7 @@ index fd51a2d..d93e2bf 100755
          if (false == ui_.Init(context, GetFileSys())) {
              ALOG("TinyUI::Init FAILED.");
              return false;
-@@ -82,10 +126,11 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -82,10 +127,11 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
              XR_TYPE_SYSTEM_FACE_TRACKING_PROPERTIES2_FB};
  
          XrSystemProperties systemProperties{XR_TYPE_SYSTEM_PROPERTIES};
@@ -129,7 +130,7 @@ index fd51a2d..d93e2bf 100755
          OXR(xrGetSystemProperties(GetInstance(), GetSystemId(), &systemProperties));
  
          if (!bodyTrackingSystemProperties.supportsBodyTracking) {
-@@ -156,6 +201,7 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -156,6 +202,7 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
      }
  
      virtual void AppShutdown(const xrJava* context) override {
@@ -137,7 +138,7 @@ index fd51a2d..d93e2bf 100755
          /// unhook extensions for body tracking
          xrCreateBodyTrackerFB_ = nullptr;
          xrDestroyBodyTrackerFB_ = nullptr;
-@@ -177,6 +223,7 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -177,6 +224,7 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
      }
  
      virtual bool SessionInit() override {
@@ -145,7 +146,7 @@ index fd51a2d..d93e2bf 100755
          CreateSampleDescriptionPanel();
  
          /// Init session bound objects
-@@ -243,6 +290,7 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -243,6 +291,7 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
          // Label for mouth
          mouthLabel_ = ui_.AddLabel(
              EmojiExpressionString[(size_t)emojiExpression_], {2.0f, 0.5f, -1.5f}, {250.0f, 100.0f});
@@ -153,26 +154,28 @@ index fd51a2d..d93e2bf 100755
          mouthLabel_->SetLocalRotation(
              OVR::Quat<float>::FromRotationVector({0, OVR::DegreeToRad(-45.0f), 0}));
  
-@@ -250,6 +298,9 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -250,6 +299,10 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
      }
  
      virtual void SessionEnd() override {
 +        g1HandUi_.Stop();
 +        g1VideoPanel_.Stop();
 +        g1FpvPanel_.Stop();
++        g1MapPanel_.Stop();
          if (xrDestroyBodyTrackerFB_) {
              OXR(xrDestroyBodyTrackerFB_(bodyTracker_));
          }
-@@ -276,6 +327,8 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -276,6 +329,9 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
  
      // Update state
      virtual void Update(const OVRFW::ovrApplFrameIn& in) override {
 +        g1VideoPanel_.Update();
 +        g1FpvPanel_.Update();
++        g1MapPanel_.Update();
          auto isValid = [](XrSpaceLocationFlags flags) -> bool {
              constexpr XrSpaceLocationFlags isValid =
                  XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_POSITION_VALID_BIT;
-@@ -283,6 +336,30 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -283,6 +339,30 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
          };
  
          ui_.HitTestDevices().clear();
@@ -203,7 +206,7 @@ index fd51a2d..d93e2bf 100755
  
          /// Body
          if (bodyTracker_ != XR_NULL_HANDLE) {
-@@ -299,6 +376,7 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -299,6 +379,7 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
              locateInfo.time = ToXrTime(in.PredictedDisplayTime);
  
              OXR(xrLocateBodyJointsFB_(bodyTracker_, &locateInfo, &locations));
@@ -211,7 +214,7 @@ index fd51a2d..d93e2bf 100755
  
              if (locations.skeletonChangedCount != skeletonChangeCount_) {
                  skeletonChangeCount_ = locations.skeletonChangedCount;
-@@ -460,15 +538,71 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -460,15 +541,71 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
          if (in.LeftRemoteTracked) {
              controllerRenderL_.Update(in.LeftRemotePose);
              const bool didPinch = in.LeftRemoteIndexTrigger > 0.5f;
@@ -285,7 +288,7 @@ index fd51a2d..d93e2bf 100755
          beamRenderer_.Update(in, ui_.HitTestDevices());
      }
  
-@@ -485,41 +619,267 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -485,41 +622,271 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
              controllerRenderR_.Render(out.Surfaces);
          }
  
@@ -307,6 +310,10 @@ index fd51a2d..d93e2bf 100755
 +        auto fpv=ui_.AddLabel("FPV - waiting for simulation",{0.f,1.15f,-2.2f},{1600,900});
 +        g1FpvPanel_.Start(fpv,ui_.GetGuiSys(),1600,900);
 +        fpv->AddFlags(OVRFW::VRMENUOBJECT_DONT_HIT_ALL);
++        auto districtMap=ui_.AddLabel("Map - waiting for laptop",{2.75f,1.65f,-2.2f},{900,1100});
++        districtMap->SetLocalRotation(OVR::Quat<float>::FromRotationVector({0,OVR::DegreeToRad(-28.f),0}));
++        g1MapPanel_.Start(districtMap,ui_.GetGuiSys(),900,1100);
++        districtMap->AddFlags(OVRFW::VRMENUOBJECT_DONT_HIT_ALL);
 +        auto left=[this](const char* text,float y,std::function<void()> action) {
 +            auto* button=ui_.AddButton(text,{-2.02f,y,-2.14f},{300,85},action);
 +            g1MenuItems_.push_back(button);
@@ -579,7 +586,7 @@ index fd51a2d..d93e2bf 100755
      }
  
     public:
-@@ -531,6 +891,41 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -531,6 +898,41 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
  
      /// Body - tracker handle
      XrBodyTrackerFB bodyTracker_ = XR_NULL_HANDLE;

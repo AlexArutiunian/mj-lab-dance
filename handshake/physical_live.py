@@ -309,6 +309,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                     effective_delay_p95_s=float(np.percentile(delays,95)) if delays else None,
                     extended_delay_ticks=extended_ticks,control_ticks=control_ticks,
                     physics_hz=hz,inference_median_ms=float(np.median(tracker.timings)) if tracker.timings else None,
+                    pose_xy=tracker.data.qpos[:2].tolist(),heading_rad=float(robot_yaw),world='district' if getattr(args,'district',False) else 'small',
                     root_xy_drift_m=float(np.linalg.norm(tracker.data.qpos[:2]-tracker.origin)) if tracker.ready else None)
                 Path(getattr(args,'status_file','/tmp/g1_physics_live.json')).write_text(json.dumps(state)+'\n');print(json.dumps(state),flush=True)
                 last_report=now;last_frames=tracker.frames
