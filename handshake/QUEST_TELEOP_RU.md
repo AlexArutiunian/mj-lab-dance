@@ -1,5 +1,7 @@
 # Quest + D415: телеоперация G1 в симуляции
 
+Расширенный квартал: [четыре планировки, кафе, механизмы дверей, мастерская и вагон](DISTRICT_RU.md). Новый запуск `sh run.sh` выбирает его по умолчанию; прежний мир: `G1_WORLD=small sh run.sh`.
+
 Ветка: [`experiment/g1-handshake-rl`](https://github.com/AlexArutiunian/mj-lab-dance/tree/experiment/g1-handshake-rl).
 Актуальная инструкция на 29 ноября 2026 года.
 

@@ -24,9 +24,13 @@ def main():
              '/home/al/Github/mj-lab-dance/dance_sim/.venv/bin/python',
              '/home/al/.venvs/instanthmr/bin/python',
              '/home/al/.cache/g1-world/assets/scenes/procthor-10k-train/train_3_ceiling.xml']
+    if os.environ.get('G1_WORLD','district')=='district':
+        from .district_assets import SLUGS,ROOT as ASSETS
+        paths += [str(ASSETS/'mjcf'/slug/'model.xml') for slug in SLUGS]
+        paths += [str(Path.home()/f'.cache/g1-world/assets/scenes/procthor-10k-train/train_{i}_ceiling.xml') for i in (0,1,2)]
     missing = [p for p in paths if not Path(p).exists()]
     if missing:
-        raise SystemExit('Не найдены зависимости:\n' + '\n'.join(missing))
+        raise SystemExit('Не найдены зависимости. Для расширенного мира: bash handshake/prepare_district.sh\n' + '\n'.join(missing))
     if args.check:
         print('Файлы окружений и сцены найдены. GPU не запускалась.')
         return

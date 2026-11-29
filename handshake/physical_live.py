@@ -151,6 +151,10 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
     if navigation is not None and carry_mode:
         from .sonic_navigation import NavigationUpperBody
         nav_upper=NavigationUpperBody(navigation,np.r_[tracker.data.qpos[:7],tracker.data.qpos[tracker.body_q]])
+    bar=None
+    if getattr(args,"district",False):
+        from .bar_interaction import BarPour
+        bar=BarPour(tracker.model)
     try:
         while not stop.is_set():
             now=time.monotonic()
@@ -159,6 +163,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                     raw=sock.recv(4096)
                     if raw in (b'G1RP',b'G1RW') and hasattr(tracker,'reset_robot'):
                         reset_scene_state(tracker,navigation,raw==b'G1RW',now)
+                        if bar is not None and raw==b'G1RW':bar.reset()
                         paused=True;resume_pose=False;nav_exit=False;nav_blocked=None
                         carry_mode=False;nav_upper=None;pose_source=None
                         buffer=ReferenceBuffer();hands.clear();clock.reset();head_steering.reset()
@@ -289,7 +294,8 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                             resume_pose=False
                         tracker.step(pose_source or buffer,target_time);status='RECORDED TEST' if mode=='recorded_test' else 'PHYSICS LIVE'
                 if nav_blocked and navigation.mode==0:status=nav_blocked
-                with lock:snapshot.update(q=tracker.data.qpos.copy(),state=status,frames=tracker.frames,fallen=tracker.fallen,hz=hz,
+                if bar is not None:bar.update(tracker.data)
+                with lock:snapshot.update(bar=bar.state() if bar else None,q=tracker.data.qpos.copy(),state=status,frames=tracker.frames,fallen=tracker.fallen,hz=hz,
                                           delay=effective_delay,minimum_delay=clock.minimum_delay,paused=paused,carry_mode=carry_mode,head_view=head_view)
             if now-last_report>=1:
                 hz=(tracker.frames-last_frames)/(now-last_report)
@@ -321,6 +327,7 @@ def main():
     p.add_argument('--backend',choices=['protomotions','twist2','sonic'],default='sonic')
     p.add_argument('--scene',type=Path,help='MolmoSpaces house MJCF; optional isolated world')
     p.add_argument('--second-house',action='store_true')
+    p.add_argument('--district',action='store_true',help='Expanded sourced district; requires district_assets cache')
     p.add_argument('--physics-dt',type=float,default=.001)
     p.add_argument('--start-paused',action='store_true')
     p.add_argument('--navigation-upper-body',action='store_true',help='experimental planner legs plus live upper-body SONIC reference')
@@ -341,7 +348,7 @@ def main():
         tracker=TwistTracker()
     elif args.backend=='sonic':
         from .sonic_tracker import SonicTracker
-        tracker=SonicTracker(inspire=True,device=args.policy_device,scene=args.scene,second_house=args.second_house,physics_dt=args.physics_dt)
+        tracker=SonicTracker(inspire=True,device=args.policy_device,scene=args.scene,second_house=args.second_house,physics_dt=args.physics_dt,district=args.district)
     else:tracker=GeneralTracker(args.proto)
     horizon=float(max(tracker.steps)*tracker.dt)
     if args.delay<horizon+.02:raise ValueError('Buffer delay must cover future horizon plus transport margin')
@@ -419,6 +426,9 @@ def main():
                     from .world_scene import keep_camera_inside_room
                     if keep_camera_inside_room(tracker.model,visual,cam,renderer.scene):
                         renderer.update_scene(visual,camera=cam,scene_option=visual_options)
+                if args.district:
+                    from .bar_interaction import draw_bar
+                    draw_bar(renderer.scene,tracker.model,visual,state.get('bar'))
                 frame=renderer.render()
                 cv2.rectangle(frame,(5,8),(395,98),(22,22,22),-1)
                 color=(255,100,90) if state['fallen'] else (80,225,170) if status in ('PHYSICS LIVE','WALK','RUN') else (245,195,80)
@@ -432,6 +442,9 @@ def main():
                     from .world_scene import fpv_camera
                     fpv_renderer.update_scene(visual,camera=cam,scene_option=fpv_options)
                     fpv_camera(fpv_renderer.scene,tracker.model,visual,width=args.fpv_width,height=args.fpv_height,look=state.get('head_view'))
+                    if args.district:
+                        fpv_renderer.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW]=False
+                        draw_bar(fpv_renderer.scene,tracker.model,visual,state.get('bar'))
                     fpv_writer.write(fpv_renderer.render());last_fpv=now
             time.sleep(.001)
     except KeyboardInterrupt:pass

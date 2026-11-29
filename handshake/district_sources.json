@@ -1,0 +1,216 @@
+{
+  "molmospaces": {
+    "repository": "https://github.com/allenai/molmospaces",
+    "tag": "v0.2.9",
+    "scenes": [
+      "train_3",
+      "train_0",
+      "train_2",
+      "train_1"
+    ],
+    "versions": {
+      "scenes": "20251122_with_occupancy",
+      "objects": "20251117"
+    },
+    "license": "CC-BY-4.0",
+    "dataset": "https://huggingface.co/datasets/allenai/molmospaces"
+  },
+  "grab3d": [
+    {
+      "slug": "bar-counter",
+      "sha256": "d1cfb61a2bc44dd9adb965c3bdf690cbf283729ffd30740fae54a758250c5956",
+      "page": "https://grab3d.com/models/furniture/bar-counter/",
+      "license": "CC0-1.0",
+      "origin": {
+        "method": "procedural",
+        "aiContent": false,
+        "aiAssistedCode": true,
+        "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+        "licenseUrl": "https://grab3d.com/dl/bar-counter/LICENSE.txt",
+        "manifestUrl": "https://grab3d.com/dl/bar-counter/manifest.json"
+      }
+    },
+    {
+      "slug": "bar-stool",
+      "sha256": "da573de66d46639d8d7435308f396100108a49667713c9d7a215334ff8dd2365",
+      "page": "https://grab3d.com/models/furniture/bar-stool/",
+      "license": "CC0-1.0",
+      "origin": {
+        "method": "procedural",
+        "aiContent": false,
+        "aiAssistedCode": true,
+        "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+        "licenseUrl": "https://grab3d.com/dl/bar-stool/LICENSE.txt",
+        "manifestUrl": "https://grab3d.com/dl/bar-stool/manifest.json"
+      }
+    },
+    {
+      "slug": "dining-table",
+      "sha256": "389ccc9a7677b60a723ec3e930546683cfdbe792d3a180a14d9187666654c1ba",
+      "page": "https://grab3d.com/models/furniture/dining-table/",
+      "license": "CC0-1.0",
+      "origin": {
+        "method": "procedural",
+        "aiContent": false,
+        "aiAssistedCode": true,
+        "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+        "licenseUrl": "https://grab3d.com/dl/dining-table/LICENSE.txt",
+        "manifestUrl": "https://grab3d.com/dl/dining-table/manifest.json"
+      }
+    },
+    {
+      "slug": "dining-chair",
+      "sha256": "6cd87f5a239a0e6e542b768d623b362574dcbf955ea1c834d3c38275f908a8f4",
+      "page": "https://grab3d.com/models/furniture/dining-chair/",
+      "license": "CC0-1.0",
+      "origin": {
+        "method": "procedural",
+        "aiContent": false,
+        "aiAssistedCode": true,
+        "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+        "licenseUrl": "https://grab3d.com/dl/dining-chair/LICENSE.txt",
+        "manifestUrl": "https://grab3d.com/dl/dining-chair/manifest.json"
+      }
+    },
+    {
+      "slug": "train-wagon",
+      "sha256": "0e4ec77132fae3b86ec3348a067c99bf7b7c38b661ba7c87b2652149fa03db64",
+      "page": "https://grab3d.com/models/vehicles/train-wagon/",
+      "license": "CC0-1.0",
+      "origin": {
+        "method": "procedural",
+        "aiContent": false,
+        "aiAssistedCode": true,
+        "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+        "licenseUrl": "https://grab3d.com/dl/train-wagon/LICENSE.txt",
+        "manifestUrl": "https://grab3d.com/dl/train-wagon/manifest.json"
+      }
+    },
+    {
+      "slug": "1970s-sedan",
+      "sha256": "2bf5856abdbe462e41b12213ed5875db9d4a88cab1803c760b70a0d8b5373393",
+      "page": "https://grab3d.com/models/vehicles/1970s-sedan/",
+      "license": "CC0-1.0",
+      "origin": {
+        "method": "procedural",
+        "aiContent": false,
+        "aiAssistedCode": true,
+        "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+        "licenseUrl": "https://grab3d.com/dl/1970s-sedan/LICENSE.txt",
+        "manifestUrl": "https://grab3d.com/dl/1970s-sedan/manifest.json"
+      }
+    },
+    {
+      "slug": "revolving-door",
+      "sha256": "763a9fdc7a76955ab36aba1887b6ad69674d18405f1330734690c297c8e46e0d",
+      "page": "https://grab3d.com/models/buildings/revolving-door/",
+      "license": "CC0-1.0",
+      "origin": {
+        "method": "procedural",
+        "aiContent": false,
+        "aiAssistedCode": true,
+        "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+        "licenseUrl": "https://grab3d.com/dl/revolving-door/LICENSE.txt",
+        "manifestUrl": "https://grab3d.com/dl/revolving-door/manifest.json"
+      }
+    },
+    {
+      "slug": "entrance-turnstile",
+      "sha256": "b09103bc173d76930746a4826e895e7fc3bb04c752b14b7bc6280e95c455e9a6",
+      "page": "https://grab3d.com/models/props/entrance-turnstile/",
+      "license": "CC0-1.0",
+      "origin": {
+        "method": "procedural",
+        "aiContent": false,
+        "aiAssistedCode": true,
+        "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+        "licenseUrl": "https://grab3d.com/dl/entrance-turnstile/LICENSE.txt",
+        "manifestUrl": "https://grab3d.com/dl/entrance-turnstile/manifest.json"
+      }
+    },
+    {
+      "slug": "sliding-door",
+      "sha256": "39cd03586196e33ee280afd50608f0f53dabd6c1b94b6be5f5194497d0158d1e",
+      "page": "https://grab3d.com/models/buildings/sliding-door/",
+      "license": "CC0-1.0",
+      "origin": {
+        "method": "procedural",
+        "aiContent": false,
+        "aiAssistedCode": true,
+        "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+        "licenseUrl": "https://grab3d.com/dl/sliding-door/LICENSE.txt",
+        "manifestUrl": "https://grab3d.com/dl/sliding-door/manifest.json"
+      }
+    },
+    {
+      "slug": "door",
+      "sha256": "265119212ae2aeec13cdcfa944ab7788d2d1d35660200e954eefeb6d09b41b41",
+      "page": "https://grab3d.com/models/furniture/door/",
+      "license": "CC0-1.0",
+      "origin": {
+        "method": "procedural",
+        "aiContent": false,
+        "aiAssistedCode": true,
+        "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+        "licenseUrl": "https://grab3d.com/dl/door/LICENSE.txt",
+        "manifestUrl": "https://grab3d.com/dl/door/manifest.json"
+      }
+    },
+    {
+      "slug": "saloon-doors",
+      "sha256": "fb33afecdebdddb90fd7a476edaf15cbb3b51c898b487f22953e490443e8fe0b",
+      "page": "https://grab3d.com/models/props/saloon-doors/",
+      "license": "CC0-1.0",
+      "origin": {
+        "method": "procedural",
+        "aiContent": false,
+        "aiAssistedCode": true,
+        "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+        "licenseUrl": "https://grab3d.com/dl/saloon-doors/LICENSE.txt",
+        "manifestUrl": "https://grab3d.com/dl/saloon-doors/manifest.json"
+      }
+    },
+    {
+      "slug": "workbench",
+      "sha256": "69eec66560c89fb0ec37cbd82d8581f34371c64d33afe4feec755f7fc24dc2ec",
+      "page": "https://grab3d.com/models/tools/workbench/",
+      "license": "CC0-1.0",
+      "origin": {
+        "method": "procedural",
+        "aiContent": false,
+        "aiAssistedCode": true,
+        "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+        "licenseUrl": "https://grab3d.com/dl/workbench/LICENSE.txt",
+        "manifestUrl": "https://grab3d.com/dl/workbench/manifest.json"
+      }
+    },
+    {
+      "slug": "industrial-control-panel",
+      "sha256": "88027d0d6c9930a44f3a1e4800f59ce4a05b2ad4873b40396cd63e48c249d21c",
+      "page": "https://grab3d.com/models/electronics/industrial-control-panel/",
+      "license": "CC0-1.0",
+      "origin": {
+        "method": "procedural",
+        "aiContent": false,
+        "aiAssistedCode": true,
+        "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+        "licenseUrl": "https://grab3d.com/dl/industrial-control-panel/LICENSE.txt",
+        "manifestUrl": "https://grab3d.com/dl/industrial-control-panel/manifest.json"
+      }
+    },
+    {
+      "slug": "electrical-cabinet",
+      "sha256": "ba969aa608ba619eb93b55ae0bea83b17981e5722c90f562ec799ed7bdf713c0",
+      "page": "https://grab3d.com/models/electronics/electrical-cabinet/",
+      "license": "CC0-1.0",
+      "origin": {
+        "method": "procedural",
+        "aiContent": false,
+        "aiAssistedCode": true,
+        "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+        "licenseUrl": "https://grab3d.com/dl/electrical-cabinet/LICENSE.txt",
+        "manifestUrl": "https://grab3d.com/dl/electrical-cabinet/manifest.json"
+      }
+    }
+  ]
+}

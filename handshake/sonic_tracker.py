@@ -16,7 +16,7 @@ ENCODER_DIMS=[4,290,290,60,6,120,120,9,12,288,24,24]
 
 
 class SonicTracker:
-    def __init__(self,repo=Path('/home/al/Github/GR00T-WholeBodyControl'),inspire=False,device='cpu',scene=None,second_house=False,physics_dt=.001):
+    def __init__(self,repo=Path('/home/al/Github/GR00T-WholeBodyControl'),inspire=False,device='cpu',scene=None,second_house=False,physics_dt=.001,district=False):
         self.repo=repo;self.bundle=Path('/home/al/.cache/g1-policies/sonic-low-latency/low_latency')
         spec=yaml.safe_load((self.bundle/'observation_config.yaml').read_text())
         expected=['encoder_mode_4','motion_joint_positions_10frame_step1','motion_joint_velocities_10frame_step1',
@@ -60,7 +60,7 @@ class SonicTracker:
         if scene is None:self.model=mujoco.MjModel.from_xml_string(model_xml)
         else:
             from .world_scene import compose_world
-            self.model,self.world_info=compose_world(model_xml,scene,second_house)
+            self.model,self.world_info=compose_world(model_xml,scene,second_house,district=district)
 
         self.body_q=np.array([self.model.joint(n).qposadr[0] for n in body_names])
         self.body_v=np.array([self.model.joint(n).dofadr[0] for n in body_names])

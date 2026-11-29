@@ -69,7 +69,7 @@ def house_spec(path):
     return spec,restored
 
 
-def compose_world(robot_xml,scene_path,second_house=False):
+def compose_world(robot_xml,scene_path,second_house=False,district=False):
     spec=mujoco.MjSpec.from_string(robot_xml)
     house,doors=house_spec(scene_path)
     # Face the exterior entrance towards the street. Source houses use -Y
@@ -82,7 +82,7 @@ def compose_world(robot_xml,scene_path,second_house=False):
         if info.get('category')=='Doorway' and info.get('room_id')==1:
             body=original.find(f'worldbody/body[@name="{name}"]')
             if body is not None:entry_x=float(body.get('pos','0 0 0').split()[0]);break
-    for index in range(2 if second_house else 1):
+    for index in range(2 if second_house and not district else 1):
         frame=spec.worldbody.add_frame(name=f'house_frame_{index}',
             pos=[5.,entry_x+index*18,0.],quat=[np.sqrt(.5),0,0,-np.sqrt(.5)])
         spec.attach(house.copy(),prefix=f'house{index}_',frame=frame)
@@ -109,17 +109,22 @@ def compose_world(robot_xml,scene_path,second_house=False):
     parcel.add_freejoint(name='carry_parcel_free')
     parcel.add_geom(name='carry_parcel_geom',type=mujoco.mjtGeom.mjGEOM_BOX,size=[.09,.07,.08],
         mass=.2,rgba=[.9,.55,.12,1],friction=[1,.005,.0001],group=1,contype=1,conaffinity=15)
+    district_info=None
+    if district:
+        from .district_scene import add_district
+        district_info=add_district(spec,scene_path)
     spec.visual.quality.shadowsize=2048
     spec.visual.map.znear=.01
-    spec.visual.map.fogstart=20
-    spec.visual.map.fogend=30
+    if district:spec.visual.map.zfar=300
+    spec.visual.map.fogstart=100 if district else 20
+    spec.visual.map.fogend=160 if district else 30
     # Keep simulation iteration/timestep/robot defaults from the original spec.
     model=spec.compile()
     model.opt.enableflags |= int(mujoco.mjtEnableBit.mjENBL_SLEEP)
     model.opt.integrator=mujoco.mjtIntegrator.mjINT_IMPLICITFAST
     model.light_diffuse[:]*=.25
     model.light_ambient[:]=.01
-    return model,dict(source=str(Path(scene_path).absolute()),door_hinges=doors,houses=2 if second_house else 1)
+    return model,dict(source=str(Path(scene_path).absolute()),door_hinges=doors,houses=4 if district else (2 if second_house else 1),district=district_info)
 
 
 def configure_fpv(model):

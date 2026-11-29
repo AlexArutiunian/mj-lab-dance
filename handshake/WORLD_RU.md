@@ -1,5 +1,7 @@
 # Два дома и FPV в Quest
 
+Расширенный квартал: [четыре планировки, кафе, механизмы дверей, мастерская и вагон](DISTRICT_RU.md). Новый запуск `sh run.sh` выбирает его по умолчанию; прежний мир: `G1_WORLD=small sh run.sh`.
+
 Экспериментальная сцена для SONIC + Quest + D415, только симуляция.
 Основа — готовый четырёхкомнатный дом `procthor-10k-train/train_3`
 из [MolmoSpaces](https://github.com/allenai/molmospaces), тег `v0.2.9`,
