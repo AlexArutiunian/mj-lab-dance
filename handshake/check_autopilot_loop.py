@@ -30,6 +30,8 @@ def wait(test,seconds=15,paused=0,heartbeat=True):
  raise RuntimeError('Timeout: '+json.dumps(read()))
 try:
  wait(lambda s:s.get('autopilot',{}).get('enabled'),paused=1)
+ send(struct.pack('<4sI',b'G1NM',0));wait(lambda s:s.get('navigation_mode')==0,paused=1)
+ send(struct.pack('<4sI',b'G1NM',1));wait(lambda s:s.get('navigation_mode')==1,paused=1)
  send(goal_packet(1.6,0));s=wait(lambda s:s.get('autopilot',{}).get('state')=='ready',paused=1);metrics['planned_while_paused']=s['pose_xy'];print('planned',s['autopilot'],flush=True)
  s=wait(lambda s:s.get('autopilot',{}).get('state') in ('arrived','blocked','stopped'),seconds=35)
  assert s['autopilot']['state']=='arrived',s

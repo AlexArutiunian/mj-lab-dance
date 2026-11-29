@@ -332,3 +332,10 @@ after warm-up. Full Quest wearer validation remains pending. See
 2026-11-29: fixed missing Quest menu text by bundling the SDK font at APK build
 time and checking its glyph table/texture before installation. All four APK
 packaging gates pass; device screenshot confirms labels after the update.
+
+2026-11-29: fixed sticky Quest map goals and the UDP request-id ordering that
+prevented goals from reaching the planner. Native dwell regression and actual
+paused UDP-handler test pass. A real SONIC loop planned while paused, resumed
+and arrived with .101 m final error, without falling. Live deployment of this
+server change requires a physics restart; --spawn can retain player XY/yaw
+but does not restore objects or NPC states.

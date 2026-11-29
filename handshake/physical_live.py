@@ -170,7 +170,6 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                         parsed=parse(raw,now,last_autopilot_stamp)
                         if parsed is None:continue
                         last_autopilot_stamp,goal=parsed
-                        autopilot.request_id=last_autopilot_stamp
                         if goal is None:
                             autopilot.cancel();navigation.set_command([0,0,0],now);manual_command[:]=0;manual_received=now
                         elif tracker.fallen or tracker.data.qpos[2]<.6:
@@ -182,6 +181,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                         else:
                             autopilot.request(goal,tracker.data,now,last_autopilot_stamp)
                             manual_command[:]=0;manual_received=now;navigation.set_command([0,0,0],now)
+                        autopilot.request_id=last_autopilot_stamp
                         continue
                     if raw in (b'G1RP',b'G1RW') and hasattr(tracker,'reset_robot'):
                         if autopilot is not None:autopilot.cancel('Сброс робота')
@@ -222,7 +222,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                         if np.isfinite([yaw,pitch,enabled]).all():last_operator_received=now
                         continue
                     if raw==b'G1HC':recenter_at=now+.8;continue
-                    if paused and raw[:4] in (b'G1NV',b'G1NM',b'G1RS'):continue
+                    if paused and raw[:4] in (b'G1NV',b'G1RS'):continue
                     if raw[:4]==b'G1NV' and len(raw)==16 and navigation is not None:
                         values=struct.unpack_from('<fff',raw,4)
                         if autopilot is not None and autopilot.active:
@@ -249,7 +249,8 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                             navigation.mode=requested;nav_exit=False;nav_blocked=None
                         elif requested==0:
                             nav_blocked=None
-                            if navigation.mode:nav_exit=True
+                            if paused:navigation.mode=0;nav_exit=False
+                            elif navigation.mode:nav_exit=True
                         continue
                     if raw==b'G1RS':
                         if autopilot is not None:autopilot.cancel('Сброс робота')
@@ -373,6 +374,7 @@ def main():
     p.add_argument('--proto',type=Path,default=Path('/home/al/Github/ProtoMotions'))
     p.add_argument('--port',type=int,default=15562);p.add_argument('--delay',type=float,default=.25)
     p.add_argument('--seconds',type=float,default=0)
+    p.add_argument('--spawn',type=float,nargs=3,metavar=('X','Y','YAW'),help='start standing at this ground-plane pose; radians')
     p.add_argument('--backend',choices=['protomotions','twist2','sonic'],default='sonic')
     p.add_argument('--scene',type=Path,help='MolmoSpaces house MJCF; optional isolated world')
     p.add_argument('--second-house',action='store_true')
@@ -404,6 +406,11 @@ def main():
         from .sonic_tracker import SonicTracker
         tracker=SonicTracker(inspire=True,device=args.policy_device,scene=args.scene,second_house=args.second_house,physics_dt=args.physics_dt,district=args.district,crowd=args.crowd)
     else:tracker=GeneralTracker(args.proto)
+    if args.spawn is not None:
+        if args.backend!='sonic' or not np.isfinite(args.spawn).all():raise ValueError('Spawn needs SONIC and finite X/Y/yaw')
+        x,y,yaw=args.spawn
+        home=np.r_[x,y,.78,Rotation.from_euler('z',yaw).as_quat()[[3,0,1,2]],tracker.default]
+        tracker.reset_robot(home)
     if args.crowd:
         from .crowd import Crowd
         tracker.crowd=Crowd(tracker)

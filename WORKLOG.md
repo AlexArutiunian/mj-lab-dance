@@ -276,3 +276,14 @@ headset screenshot. Added a Gradle Copy task sourcing the SDK font and an APK
 preflight gate; 4 packaging tests pass, run.sh --check passes. Rebuilt and
 installed over USB. A second device screenshot confirms readable button labels.
 Simulation process/state was preserved and paused; no world reset performed.
+
+Autopilot goal latch fix: keep a confirmed native target until explicit
+STOP / NEW GOAL; changing gaze, pause state or tooltip metadata cannot replace
+it. Fixed UDP handler preassigning request_id before Autopilot.request(), which
+made the latter discard every new request as a duplicate. Paused movement-mode
+changes now reach the handler before goal validation. Native latch test and
+actual UDP paused-planning regression pass. A separate real SONIC control-loop
+run planned while paused, resumed and arrived within .101 m, with no falls;
+manual override, operator-loss stop and closed-door rejection also passed.
+Added optional ground-plane --spawn X Y YAW for preserving player location
+across a scene restart; it does not restore objects or NPC state.

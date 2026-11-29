@@ -20,6 +20,7 @@ class G1MapGaze {
     int hovered_=-1;
     uint32_t previousId_=0;
     bool chosen_=false;
+    G1MapTarget selected_{};
     G1GazeDwell dwell_;
 public:
     bool Receive(const void* data,size_t length,double now) {
@@ -37,6 +38,8 @@ public:
         targets_=next;count_=count;received_=now;return true;
     }
     bool Step(std::array<float,3> origin,std::array<float,3> direction,double now,float dt,bool paused) {
+        hovered_=-1;
+        if(chosen_)return false; // A confirmed goal requires explicit cancellation.
         int hit=-1;
         if(paused && now-received_<2 && now>=received_ && std::abs(direction[2])>1e-6f){
             float distance=-origin[2]/direction[2];
@@ -51,13 +54,15 @@ public:
         }
         hovered_=hit;
         uint32_t id=hit<0?0:targets_[hit].id;
-        if(id!=previousId_){dwell_.Reset();chosen_=false;previousId_=id;}
+        if(id!=previousId_){dwell_.Reset();previousId_=id;}
         if(hit<0){dwell_.Reset();return false;}
         bool fired=dwell_.Step(&targets_[hit],dt,1.2f);
-        if(fired)chosen_=true;
+        if(fired){chosen_=true;selected_=targets_[hit];}
         return fired;
     }
     const G1MapTarget* Hovered()const{return hovered_<0?nullptr:&targets_[hovered_];}
+    const G1MapTarget* Selected()const{return chosen_?&selected_:nullptr;}
+    void ClearSelection(){chosen_=false;selected_={};hovered_=-1;previousId_=0;dwell_.Reset();}
     bool Chosen()const{return chosen_;}
     float Progress()const{return dwell_.Progress(1.2f);}
 };

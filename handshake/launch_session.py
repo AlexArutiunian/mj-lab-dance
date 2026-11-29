@@ -18,6 +18,7 @@ def adb(*args, timeout=12):
 def main():
     parser = argparse.ArgumentParser(description='Quest + D415: запуск всей сессии; Ctrl+C останавливает её.')
     parser.add_argument('--host', default='10.42.0.119', help='Wi-Fi адрес Quest')
+    parser.add_argument('--spawn',type=float,nargs=3,metavar=('X','Y','YAW'),help='start the robot at a ground-plane position and yaw')
     parser.add_argument('--check', action='store_true', help='Проверить файлы без запуска GPU')
     args = parser.parse_args()
     calibration=ROOT/'handshake_runs/selected_demo/selection.json'
@@ -92,7 +93,7 @@ def main():
     commands = [
         ('sorter', [paths[1], '-u', '-m', 'handshake.sorter_live', '--full-body', '--stabilize', '--workspace', 'fullbody', '--calibration',str(calibration), '--input-port', '15559', '--output-port', '15561'], env),
         ('fullbody', [paths[2], '-u', '-m', 'handshake.fullbody_live', '--calibration',str(calibration), '--physics', '--stabilize', '--feet-orientation'], gmr_env),
-        ('world', ['bash', 'handshake/run_world.sh'], env),
+        ('world', ['bash', 'handshake/run_world.sh'] + (['--spawn',*map(str,args.spawn)] if args.spawn is not None else []), env),
         ('capture', ['bash', 'handshake/run_fab_l.sh'], env),
         ('quest-main', ['bash', 'handshake/run_quest_wifi.sh', args.host], env),
         ('quest-fpv', ['bash', 'handshake/run_quest_fpv.sh', args.host], env),

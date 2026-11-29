@@ -220,7 +220,7 @@ index 3a07a6c..5e21594 100755
 +}
 +tasks.named('preBuild').configure { dependsOn 'prepareG1FontResources' }
 diff --git a/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp b/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp
-index fd51a2d..4a7df24 100755
+index fd51a2d..4acdccd 100755
 --- a/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp
 +++ b/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp
 @@ -28,6 +28,14 @@ Authors     :   John Kearney
@@ -482,7 +482,7 @@ index fd51a2d..4a7df24 100755
          beamRenderer_.Update(in, ui_.HitTestDevices());
      }
  
-@@ -485,41 +630,311 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -485,41 +630,312 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
              controllerRenderR_.Render(out.Surfaces);
          }
  
@@ -560,7 +560,7 @@ index fd51a2d..4a7df24 100755
 +        right("ZOOM OUT",.32f,[this](){g1VideoPanel_.Control(1,0,0,.2);});
 +        right("RESET ROBOT",.08f,[this](){g1ResetRequested_=0;});
 +        right("HARD RESET",-.16f,[this](){g1ResetRequested_=1;});
-+        right("STOP AUTOPILOT",-.40f,[this](){g1VideoPanel_.Control(12,0,0,0);});
++        right("STOP / NEW GOAL",-.40f,[this](){g1MapGaze_.ClearSelection();g1VideoPanel_.Control(12,0,0,0);});
 +        // Movement arrows remain available separately; settings cannot be
 +        // operated while the robot is following the operator's arms.
 +        for(auto* arrow:g1NavButtons_)
@@ -618,7 +618,7 @@ index fd51a2d..4a7df24 100755
 +
 +    void UpdateGazeMenu(const OVRFW::ovrApplFrameIn& in,float dt) {
 +        if(g1ResetRequested_>=0){
-+            const int kind=g1ResetRequested_;g1ResetRequested_=-1;
++            const int kind=g1ResetRequested_;g1ResetRequested_=-1;g1MapGaze_.ClearSelection();
 +            SetPaused(true,in);g1NavigationMode_=1;g1Carry_=false;
 +            g1CarryButton_->SetText("WALK: NORMAL");
 +            g1VideoPanel_.Control(10,float(kind),0,0);
@@ -672,9 +672,10 @@ index fd51a2d..4a7df24 100755
 +            ALOG("G1Map goal %s x=%f y=%f",target->caption,target->goalX,target->goalY);
 +        }
 +        if(g1MapHint_){
-+            if(target){
++            const auto* confirmed=g1MapGaze_.Selected();
++            if(confirmed || target){
 +                char text[128];
-+                if(g1MapGaze_.Chosen())std::snprintf(text,sizeof(text),"GOAL SENT: %s | A: RESUME",target->caption);
++                if(confirmed)std::snprintf(text,sizeof(text),"TARGET: %s | %s",confirmed->caption,g1Paused_?"RESUME / A TO GO":"PAUSE TO CHANGE");
 +                else std::snprintf(text,sizeof(text),"LOOK: %s %d%%",target->caption,int(100*g1MapGaze_.Progress()));
 +                g1MapHint_->SetText(text);
 +            }else g1MapHint_->SetText(g1Paused_?"LOOK AT A MAP LABEL FOR 1.2s":"PAUSE TO SELECT ON MAP");
@@ -820,7 +821,7 @@ index fd51a2d..4a7df24 100755
      }
  
     public:
-@@ -531,6 +946,41 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -531,6 +947,41 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
  
      /// Body - tracker handle
      XrBodyTrackerFB bodyTracker_ = XR_NULL_HANDLE;
