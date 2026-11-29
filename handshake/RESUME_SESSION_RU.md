@@ -15,3 +15,5 @@ SDK-патчи: handshake/native_quest_dashboard.patch и patches/quest_tinyui_p
 Не подтверждено: удобство последнего меню взглядом на шлеме; фактический захват/открытие двери/перенос предметов.
 Последняя жалоба: рука к боковым кнопкам меняла позу робота. Новое меню взглядом предназначено устранить это, а не объявлено принятым пользователем.
 Точное физическое состояние до выключения не выгружалось; после загрузки мир стартует заново. Записи/метрики в handshake_runs/, ассеты в ~/.cache/g1-world, вне Git.
+
+2026-11-29: restored all six pipeline processes after reboot; D415 detected, FAB approximately29FPS, both Quest streams connected, performance profile restored. Added paused-menu repositioning after XR frame gap>0.5sec or head translation>0.45m, preventing a menu anchored where the headset lay during boot. APK built/installed. Native dwell regression test passed. Operator will test in the headset separately; do not request simultaneous chat replies or restart during that test.
