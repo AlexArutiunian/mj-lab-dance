@@ -39,7 +39,7 @@ class ObsTests(unittest.TestCase):
             status = Path(directory) / 'status.json'
             status.write_text(json.dumps({'timestamp': time.monotonic()}))
             writer = FrameWriter(48, 64, 'obs_test_' + uuid.uuid4().hex)
-            feed = Feed(writer.shm.name, 'Test', status)
+            feed = Feed(writer.shm.name, 'Test', status, hold_last=True)
             feed.reader.untrack = False  # Test writer shares this process's tracker.
             feed.clients = 1
             try:
@@ -52,7 +52,8 @@ class ObsTests(unittest.TestCase):
                 status.write_text(json.dumps({'timestamp': time.monotonic() - 10}))
                 feed.poll(time.monotonic())
                 self.assertFalse(feed.online)
-                self.assertEqual(feed.jpeg, feed.placeholder)
+                self.assertNotEqual(feed.jpeg, feed.placeholder)
+                self.assertTrue(feed.has_frame)
             finally:
                 feed.close()
                 writer.close()

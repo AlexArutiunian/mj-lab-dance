@@ -74,7 +74,10 @@ def test_pause_freezes_actual_mujoco_state_and_ignores_motion_and_reset(tmp_path
         time.sleep(.15)
         for actual,expected in zip([tracker.data.qpos,tracker.data.qvel,tracker.data.ctrl],state):
             np.testing.assert_array_equal(actual,expected)
-        assert tracker.data.time==tick and tracker.frames==frames and navigation.mode==1
+        assert tracker.data.time==tick and tracker.frames==frames and navigation.mode==0
+        # Mode changes are accepted while paused; resume locomotion explicitly.
+        send(struct.pack('<4sI',b'G1NM',1))
+        wait_for(lambda:navigation.mode==1)
         send(struct.pack('<4sI',b'G1PA',0))
         wait_for(lambda:tracker.frames>frames+3)
         np.testing.assert_array_equal(navigation.command,0)
@@ -106,3 +109,10 @@ def test_pose_tracking_does_not_add_human_body_rotation_twice():
     steering.update(.4,False,.1)
     look=steering.view(.4,.1,False,follow_body=False)
     np.testing.assert_allclose(look,[.4,0])
+
+
+def test_head_reconnect_reanchors_neutral_heading():
+    steering=HeadHeadingSteering();steering.update(2.,False,0,pitch=.2)
+    np.testing.assert_allclose(steering.view(.5,0,False),[.5,0])
+    steering.update(-2.,False,3,pitch=-.2)
+    np.testing.assert_allclose(steering.view(1.,3,False),[1.,0])

@@ -70,6 +70,19 @@ class PoseTransition:
         source_yaw=Rotation.from_quat(q[[4,5,6,3]]).as_euler('xyz')[2]
         self.rotation=Rotation.from_euler('z',actual_yaw-source_yaw)
         self.offset=current[:3]-self.rotation.apply(q[:3]);self.offset[2]=0
+    def at_many(self,times):
+        times=np.asarray(times,float)
+        q,v=self.source.at_many(times);q=q.copy()
+        q[:,:3]=self.rotation.apply(q[:,:3])+self.offset
+        rotations=self.rotation*Rotation.from_quat(q[:,[4,5,6,3]])
+        u=np.clip((times-self.t0)/self.duration,0,1);a=u*u*(3-2*u);da=6*u*(1-u)/self.duration
+        v=a[:,None]*v+da[:,None]*(q[:,7:]-self.current[7:])
+        q[:,:3]=(1-a[:,None])*self.current[:3]+a[:,None]*q[:,:3]
+        q[:,7:]=(1-a[:,None])*self.current[7:]+a[:,None]*q[:,7:]
+        current=Rotation.from_quat(self.current[[4,5,6,3]])
+        blended=current*Rotation.from_rotvec((current.inv()*rotations).as_rotvec()*a[:,None])
+        q[:,3:7]=blended.as_quat()[:,[3,0,1,2]]
+        return q,v
     def at(self,t):
         q,v=self.source.at(t);q=q.copy()
         q[:3]=self.rotation.apply(q[:3])+self.offset

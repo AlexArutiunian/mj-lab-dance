@@ -165,3 +165,8 @@ def keep_camera_inside_room(model,data,camera,scene):
         camera.distance=max(.4,distance-.12)
         return True
     return False
+
+
+def follow_torso_camera(camera,model,data):
+    """Keep the orbit target on the physical torso, including terrain height."""
+    camera.lookat[:]=data.xpos[model.body('torso_link').id]

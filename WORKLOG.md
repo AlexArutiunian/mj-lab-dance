@@ -330,3 +330,16 @@ advance. Incomplete input now resets buffer clock, waits and recreates the
 resume transition; unrelated model errors propagate. Nine reference tests
 pass, including incomplete transition recovery and error propagation.
 Relaunched living district from last reported position, start paused.
+
+Live-view follow-up: fixed third-person look-at height (constant .85m ->
+actual torso xyz), reanchor HMD neutral on reconnect and explicit resume,
+retain D415 image in OBS while marking stale input. Added MJPEG retries.
+Vectorized ReferenceBuffer and PoseTransition preserve scalar outputs;
+10-frame interpolation median 4.51 -> .40 ms, synthetic 200-frame window.
+29 targeted tests passed. Ten-second live idle-WALK probe with all NPCs
+was 21.3–26.5 Hz (0.43–0.53x); full realtime is NOT achieved. Parallel
+policy candidate had zero paired qpos difference but CUDA 100-step timing
+3.58 -> 3.63 s, so production concurrency was reverted. Native engine pool
+probe did not help and was not adopted. Private diagnostic artifacts are
+in handshake_runs/perf_followup. Final Quest launch is waiting for hardware: no
+USB/ADB devices and no Wi-Fi response. Human FPV validation remains pending.

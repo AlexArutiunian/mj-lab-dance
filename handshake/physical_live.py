@@ -46,8 +46,10 @@ class ReferenceUnavailable(ValueError):
 def try_reference_step(tracker, source, timestamp):
     # Preflight the entire horizon before the tracker changes its history.
     try:
-        for offset in (min(tracker.steps) * tracker.dt, max(tracker.steps) * tracker.dt):
-            source.at(timestamp + offset)
+        times=timestamp+np.array([min(tracker.steps),max(tracker.steps)])*tracker.dt
+        if hasattr(source,'at_many'):source.at_many(times)
+        else:
+            for at in times:source.at(at)
     except ReferenceUnavailable:
         return False
     tracker.step(source, timestamp)
@@ -63,16 +65,20 @@ class ReferenceBuffer:
         if not .9<norm<1.1:return False
         if self.samples and stamp<=self.samples[-1][0]:return False
         q=q.copy();q[3:7]/=norm;self.samples.append((stamp,q));return True
-    def at(self,t):
+    def at_many(self,times):
+        times=np.asarray(times,dtype=float)
         ts=np.asarray([s[0] for s in self.samples])
-        if len(ts)<2 or t<ts[0] or t>ts[-1]:raise ReferenceUnavailable(f'Reference {t:.6f} outside buffered window ' + (f'{ts[0]:.6f}..{ts[-1]:.6f}' if len(ts) else 'empty'))
-        j=int(np.clip(np.searchsorted(ts,t,side='right'),1,len(ts)-1))
-        t0,q0=self.samples[j-1];t1,q1=self.samples[j];alpha=(t-t0)/(t1-t0)
-        q=(1-alpha)*q0+alpha*q1
-        quat=Slerp([0,1],Rotation.from_quat(np.stack([q0[[4,5,6,3]],q1[[4,5,6,3]]])))(alpha).as_quat()
-        q[3:7]=quat[[3,0,1,2]]
-        velocity=(q1[7:]-q0[7:])/(t1-t0)
+        if len(ts)<2 or not np.isfinite(times).all() or np.any(times<ts[0]) or np.any(times>ts[-1]):
+            raise ReferenceUnavailable('Requested reference outside buffered window')
+        qs=np.asarray([s[1] for s in self.samples])
+        j=np.clip(np.searchsorted(ts,times,side='right'),1,len(ts)-1)
+        span=ts[j]-ts[j-1];alpha=(times-ts[j-1])/span
+        q=(1-alpha[:,None])*qs[j-1]+alpha[:,None]*qs[j]
+        q[:,3:7]=Slerp(ts,Rotation.from_quat(qs[:,[4,5,6,3]]))(times).as_quat()[:,[3,0,1,2]]
+        velocity=(qs[j,7:]-qs[j-1,7:])/span[:,None]
         return q,velocity
+    def at(self,t):
+        q,v=self.at_many([t]);return q[0],v[0]
 
 
 class GeneralTracker:
@@ -214,7 +220,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                         if requested in (0,1) and bool(requested)!=paused:
                             paused=bool(requested);head_steering.reset()
                             if not paused:
-                                clock.reset();resume_pose=True
+                                clock.reset();resume_pose=True;recenter_at=now+.4
                                 manual_command[:]=0;manual_received=now
                                 if navigation is not None:navigation.set_command([0,0,0],now)
                         continue
@@ -339,6 +345,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                                     from .sonic_navigation import PoseTransition
                                     current=np.r_[tracker.data.qpos[:7],tracker.data.qpos[tracker.body_q]]
                                     pose_source=PoseTransition(buffer,current,selected)
+                                    head_steering.recenter(robot_yaw)
                                     navigation.mode=0;nav_exit=False
                 elif not buffer.samples or now-buffer.samples[-1][0]>.5:
                     status='PAUSED: TRACKING LOST';clock.reset();effective_delay=None
@@ -382,7 +389,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                     input_age_p95_s=float(np.percentile(ages,95)) if ages else None,
                     effective_delay_p95_s=float(np.percentile(delays,95)) if delays else None,
                     extended_delay_ticks=extended_ticks,control_ticks=control_ticks,
-                    physics_hz=hz,step_stages_median_ms=np.median(tracker.stage_timings,axis=0).tolist() if getattr(tracker,'stage_timings',None) else None,inference_median_ms=float(np.median(tracker.timings)) if tracker.timings else None,
+                    physics_hz=hz,realtime_factor=hz*tracker.dt,step_stages_median_ms=np.median(tracker.stage_timings,axis=0).tolist() if getattr(tracker,'stage_timings',None) else None,inference_median_ms=float(np.median(tracker.timings)) if tracker.timings else None,
                     speed_m_s=float(np.linalg.norm(tracker.data.qvel[:2])),run_speed_limit_m_s=navigation.max_run_speed if navigation else None,pose_xy=tracker.data.qpos[:2].tolist(),heading_rad=float(robot_yaw),world='district' if getattr(args,'district',False) else 'small',
                     root_xy_drift_m=float(np.linalg.norm(tracker.data.qpos[:2]-tracker.origin)) if tracker.ready else None)
                 Path(getattr(args,'status_file','/tmp/g1_physics_live.json')).write_text(json.dumps(state)+'\n');print(json.dumps(state),flush=True)
@@ -518,7 +525,9 @@ def main():
                 if 'mocap_pos' in state:
                     visual.mocap_pos[:]=state['mocap_pos'];visual.mocap_quat[:]=state['mocap_quat']
                 mujoco.mj_kinematics(tracker.model,visual);mujoco.mj_comPos(tracker.model,visual);mujoco.mj_camlight(tracker.model,visual)
-                status=state['state'];cam.lookat[:]=[visual.qpos[0],visual.qpos[1],.85]
+                status=state['state']
+                from .world_scene import follow_torso_camera
+                follow_torso_camera(cam,tracker.model,visual)
                 heading=Rotation.from_quat(visual.qpos[[4,5,6,3]]).as_euler('xyz',degrees=True)[2]
                 cam.azimuth=heading+orbit.yaw[1];cam.elevation=orbit.pitch[1];cam.distance=orbit.distance[1]
                 renderer.update_scene(visual,camera=cam,scene_option=visual_options)

@@ -1,5 +1,13 @@
 # Project status
 
+2026-11-29 live-view follow-up: third-person camera follows torso height,
+FPV neutral reanchors on head reconnect/resume, OBS camera holds the last
+frame with a stale label. Vectorized reference interpolation passes paired
+checks; 29 targeted tests pass. Measured pre-update world rate was 0.43–0.53x;
+full realtime remains unresolved. CPU concurrency improved a short probe,
+but CUDA did not, so concurrency was rejected. Headset validation pending
+because Quest disappeared from USB and Wi-Fi. See [notes](../handshake/LIVE_VIEW_FIXES_RU.md).
+
 2026-11-29 Quest blank-screen fix: incomplete live reference during a pose
 transition previously killed physics and therefore the whole supervised
 session. Added full-window preflight and waiting/resume behavior. Nine

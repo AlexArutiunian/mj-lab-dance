@@ -22,8 +22,8 @@ def fresh_state(path,now=None):
     except (OSError,ValueError,KeyError,TypeError):return None
 
 class Feed:
-    def __init__(self,name,title,status):
-        self.reader=FrameReader(name);self.status=status;self.title=title
+    def __init__(self,name,title,status,hold_last=False):
+        self.reader=FrameReader(name);self.status=status;self.title=title;self.hold_last=hold_last;self.has_frame=False
         image=Image.new('RGB',(640,360),(14,23,35));draw=ImageDraw.Draw(image)
         font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',25)
         draw.text((320,155),title,anchor='mm',font=font,fill=(194,209,225))
@@ -34,7 +34,7 @@ class Feed:
         with self.lock:self.jpeg=jpeg;self.online=online;self.seq+=1;self.lock.notify_all()
     def poll(self,now):
         if fresh_state(self.status,now) is None:
-            if self.online:self.publish(self.placeholder,False)
+            if self.online:self.publish(self.jpeg if self.hold_last else self.placeholder,False)
             return
         frame=self.reader.read()
         if frame is not None:
@@ -42,13 +42,14 @@ class Feed:
             # Encode each source once, shared by every OBS scene/client.
             if self.clients:
                 ok,data=cv2.imencode('.jpg',cv2.cvtColor(frame,cv2.COLOR_RGB2BGR),[cv2.IMWRITE_JPEG_QUALITY,88])
-                if ok:self.publish(data.tobytes(),True)
-        elif self.online and now-self.last>2:self.publish(self.placeholder,False)
+                if ok:
+                    self.has_frame=True;self.publish(data.tobytes(),True)
+        elif self.online and now-self.last>(5 if self.hold_last else 2):self.publish(self.jpeg if self.hold_last else self.placeholder,False)
     def close(self):self.reader.close()
 
 class Relay:
     def __init__(self):
-        self.feeds={key:Feed(*values) for key,values in FEEDS.items()};self.stop=threading.Event()
+        self.feeds={key:Feed(*values,hold_last=key=='camera') for key,values in FEEDS.items()};self.stop=threading.Event()
     def run(self,fps):
         while not self.stop.is_set():
             tick=time.monotonic()
@@ -56,8 +57,8 @@ class Relay:
             self.stop.wait(max(.001,1/fps-(time.monotonic()-tick)))
     def state(self):
         state=fresh_state('/tmp/g1_physics_live.json') or {}
-        return dict(service='g1-obs',online=bool(state),paused=state.get('paused'),mode=state.get('state'),speed=state.get('speed_m_s',0),
-                    navigation=state.get('autopilot',{}).get('message'),feeds={key:dict(online=f.online,title=f.title) for key,f in self.feeds.items()})
+        return dict(service='g1-obs',online=bool(state),paused=state.get('paused'),mode=state.get('state'),speed=state.get('speed_m_s',0),realtime_factor=state.get('realtime_factor'),
+                    navigation=state.get('autopilot',{}).get('message'),feeds={key:dict(online=f.online,title=f.title,has_frame=f.has_frame) for key,f in self.feeds.items()})
 
 def create_server(port,relay):
     class Handler(BaseHTTPRequestHandler):

@@ -61,3 +61,15 @@ def test_fpv_camera_head_yaw_and_pitch_use_world_heading_once():
         np.testing.assert_allclose(camera.forward,expected,atol=1e-6)
         assert abs(np.dot(camera.forward,camera.up))<1e-6
         assert abs(np.linalg.norm(camera.up)-1)<1e-6
+
+
+def test_third_person_target_follows_robot_up_platform():
+    from .world_scene import follow_torso_camera
+    model=mujoco.MjModel.from_xml_string('<mujoco><worldbody><body name="torso_link" pos="0 0 1"><freejoint/><geom type="sphere" size=".1" mass="1"/></body></worldbody></mujoco>')
+    data=mujoco.MjData(model);camera=mujoco.MjvCamera();camera.distance=2.7
+    mujoco.mj_forward(model,data);follow_torso_camera(camera,model,data)
+    original=camera.lookat.copy()
+    data.qpos[:3]+=[4,3,1.5]
+    mujoco.mj_forward(model,data);follow_torso_camera(camera,model,data)
+    np.testing.assert_allclose(camera.lookat-original,[4,3,1.5])
+    assert camera.distance==2.7

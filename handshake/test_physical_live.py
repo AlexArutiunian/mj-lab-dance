@@ -102,3 +102,19 @@ def test_reference_guard_does_not_hide_tracker_errors():
     b=ReferenceBuffer();b.add(10,pose());b.add(10.3,pose())
     with pytest.raises(ValueError,match='model failure'):
         try_reference_step(tracker,b,10)
+
+
+def test_batch_reference_and_transition_match_scalar():
+    from .sonic_navigation import PoseTransition
+    b=ReferenceBuffer()
+    from scipy.spatial.transform import Rotation
+    for t in np.linspace(0,1,30):
+        q=pose();q[7:]=t;q[3:7]=Rotation.from_euler('z',.8*t).as_quat()[[3,0,1,2]]
+        b.add(t,q)
+    source=PoseTransition(b,pose(),0)
+    times=np.linspace(.05,.95,10)
+    qs,vs=source.at_many(times)
+    for i,t in enumerate(times):
+        q,v=source.at(t)
+        np.testing.assert_allclose(qs[i],q,atol=1e-12)
+        np.testing.assert_allclose(vs[i],v,atol=1e-12)

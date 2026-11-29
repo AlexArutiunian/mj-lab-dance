@@ -17,9 +17,12 @@ class HeadHeadingSteering:
         self.base=None;self.pitch_zero=0.;self.last_robot=None
     def update(self,yaw,enabled,now,pitch=0.):
         if not np.isfinite([yaw,pitch]).all():return False
+        if now-self.received>1.:self.base=None
         self.yaw=wrap_angle(yaw);self.pitch=float(pitch)
         self.enabled=bool(enabled);self.received=now;return True
     def recenter(self,robot_yaw):
+        if not np.isfinite(self.received):
+            self.base=None;return
         self.base=robot_yaw-self.yaw;self.pitch_zero=self.pitch;self.last_robot=robot_yaw
     def reset(self):
         # Mode/pause changes preserve the current view; only explicit recenter
