@@ -13,7 +13,7 @@ import numpy as np
 
 SLUGS = ('bar-counter','bar-stool','dining-table','dining-chair','train-wagon',
          '1970s-sedan','revolving-door','entrance-turnstile','sliding-door',
-         'door','saloon-doors','workbench','industrial-control-panel','electrical-cabinet')
+         'door','saloon-doors','workbench','industrial-control-panel','electrical-cabinet','home-gym')
 ROOT = Path.home()/'.cache/g1-world/external'
 ASSET_REVISION = 2
 
@@ -133,6 +133,8 @@ def convert(slug,root=ROOT):
         for x in [-.67,.67]:
             for y in [-.29,.29]:box(base,f'leg{x}_{y}',[x,y,.42],[.035,.035,.42],3)
         box(groups['drawer'][0],'drawer_collision',[.35,0,.775],[.235,.27,.048],2)
+    elif slug=='home-gym':
+        add_gym_collisions(base,scene,rotation)
     elif slug=='bar-counter':box(base,'counter_collision',[0,0,.615],[.78,.33,.615],60)
     else:
         box(base,'collision',(lo+hi)/2,np.maximum((hi-lo)/2,.01),20)
@@ -178,5 +180,23 @@ def main():
         print('Converted',path,flush=True)
     (ROOT/'provenance.json').write_text(json.dumps(provenance,indent=2))
 
+
+
+
+def add_gym_collisions(base,scene,rotation):
+    """Disconnected source components -> small boxes, never a whole-room hull."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    count=0
+    for node in scene.graph.nodes_geometry:
+        transform,key=scene.graph[node];mesh=scene.geometry[key].copy();mesh.apply_transform(transform)
+        faces=mesh.faces;rows=np.r_[faces[:,0],faces[:,1],faces[:,2]];cols=np.r_[faces[:,1],faces[:,2],faces[:,0]]
+        graph=coo_matrix((np.ones(len(rows),np.uint8),(rows,cols)),shape=(len(mesh.vertices),len(mesh.vertices))).tocsr()
+        n,labels=connected_components(graph,directed=False);vertices=mesh.vertices@rotation.T
+        for i in range(n):
+            pts=vertices[labels==i];lo=pts.min(0);hi=pts.max(0);extent=hi-lo
+            if lo[2]>2.5 or hi[2]<.22:continue  # no source ceiling or raised floor
+            if np.prod(extent)<.0015:continue
+            box(base,'equipment_'+str(count),(lo+hi)/2,np.maximum(extent/2,.006),1);count+=1
 
 if __name__=='__main__':main()

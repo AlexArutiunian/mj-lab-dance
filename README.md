@@ -1,5 +1,7 @@
 # WearBench-G1
 
+Жители квартала, ринг, спортзал и студия: [запуск и ограничения](handshake/LIVING_DISTRICT_RU.md).
+
 Two furnished houses, physical doors and Quest FPV: [setup and measured limits](handshake/WORLD_RU.md).
 
 Quest walking/running and dynamic Inspire hands: [controls, USB startup and measurements](handshake/NAVIGATION_RU.md).

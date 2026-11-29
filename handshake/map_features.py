@@ -15,7 +15,7 @@ def rectangle(x0,y0,x1,y1,**properties):
 def build_features(scene_root=Path.home()/'.cache/g1-world/assets/scenes/procthor-10k-train',district=True):
     scene_root=Path(scene_root);features=[]
     def point(x,y,**kw):features.append(feature('Point',[x,y],**kw))
-    extent=(-24,-9,27,96) if district else (-8,-16,25,36)
+    extent=(-24,-22,27,104) if district else (-8,-16,25,36)
     features.append(rectangle(*extent,kind='land'))
     features.append(rectangle(-2,-16,2,100 if district else 33,kind='road',name='Улица'))
     for x0,x1 in [(-5.7,-2.3),(2.1,4.7)]:features.append(rectangle(x0,-16,x1,100 if district else 33,kind='sidewalk'))
@@ -44,7 +44,7 @@ def build_features(scene_root=Path.home()/'.cache/g1-world/assets/scenes/proctho
         for key,zone in VENUES.items():
             x,y=zone['center'];hx,hy=zone['half']
             features.append(rectangle(x-hx,y-hy,x+hx,y+hy,kind='venue',id=key,name=zone['title']))
-            point(x,y,kind='poi',id=key,name=zone['title'],category=key,detail={'restaurant':'Бутылка и стакан','entrance_hall':'Двери и турникет','workshop':'Верстаки и пульт'}[key])
+            point(x,y,kind='poi',id=key,name=zone['title'],category=key,detail={'restaurant':'Бутылка и стакан','entrance_hall':'Двери и турникет','workshop':'Верстаки и пульт','gym':'Ринг и тренировки','dance_studio':'Танцующие G1'}[key])
             for cy,width in zone['openings']:
                 point(x+hx,cy,kind='door',name='Вход',width=width)
                 features.append(rectangle(-8,cy-1,-4,cy+1,kind='path'))

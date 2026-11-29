@@ -31,6 +31,17 @@ class Plan:
         return q,velocity
 
 
+    def at_many(self,times):
+        times=np.asarray(times,float);local=np.clip(times-self.start,0,self.times[-1])
+        j=np.clip(np.searchsorted(self.times,local,side='right'),1,len(self.times)-1)
+        a=self.poses[j-1];b=self.poses[j];u=(local-self.times[j-1])*30
+        q=a*(1-u[:,None])+b*u[:,None]
+        q[:,3:7]=self.rotation(local).as_quat()[:,[3,0,1,2]]
+        v=(b[:,7:]-a[:,7:])*30
+        v[(times<self.start)|(times>self.start+self.times[-1])]=0
+        return q,v
+
+
 class NeuralPlanner:
     def __init__(self,path=PLANNER):
         opts=ort.SessionOptions();opts.intra_op_num_threads=2;opts.inter_op_num_threads=1
@@ -97,6 +108,13 @@ class Navigation:
         plan=self.pending if self.pending is not None and t>=self.pending.start else self.active
         if plan is None:return self.hold.copy(),np.zeros(29)
         return plan.at(t)
+    def at_many(self,times):
+        times=np.asarray(times,float);q=np.repeat(self.hold[None],len(times),axis=0);v=np.zeros((len(times),29))
+        pending=times>=self.pending.start if self.pending is not None else np.zeros(len(times),bool)
+        for plan,mask in [(self.active,~pending),(self.pending,pending)]:
+            if plan is not None and np.any(mask):q[mask],v[mask]=plan.at_many(times[mask])
+        return q,v
+
     def tick(self,q,sim_time,wall_time,dt):
         if self.hold is None:self.enter(q,wall_time)
         desired=self.command if wall_time-self.last_input<.3 and self.error is None else np.zeros(3)

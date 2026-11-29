@@ -69,7 +69,7 @@ def house_spec(path):
     return spec,restored
 
 
-def compose_world(robot_xml,scene_path,second_house=False,district=False):
+def compose_world(robot_xml,scene_path,second_house=False,district=False,crowd=False):
     spec=mujoco.MjSpec.from_string(robot_xml)
     house,doors=house_spec(scene_path)
     # Face the exterior entrance towards the street. Source houses use -Y
@@ -107,6 +107,9 @@ def compose_world(robot_xml,scene_path,second_house=False,district=False):
     if district:
         from .district_scene import add_district
         district_info=add_district(spec,scene_path)
+    if crowd:
+        from .crowd_scene import add_residents
+        district_info["residents"]=add_residents(spec)
     spec.visual.quality.shadowsize=2048
     spec.visual.map.znear=.01
     if district:spec.visual.map.zfar=300

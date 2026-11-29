@@ -321,3 +321,10 @@ Quest follow-up: operator clarified they had exited the application and could no
 2026-11-29: добавлена офлайн-карта Leaflet 1.9.4 с планировками из файлов сцены, подписями мест, масштабом и живой XY/yaw позицией из физики. Отдельная панель Quest справа от FPV; интерактивная страница на localhost:8766. Автопилот не добавлялся. Документация: handshake/MAP_RU.md.
 
 2026-11-29: в отдельной ветке experiment/g1-map-autopilot подготовлен симуляционный автопилот: python-pathfinding A*, коллизионная карта MuJoCo, pure pursuit и прежняя SONIC-политика. Четыре физических сценария завершены без падений; обход машины с нулём контактов. Выбор цели мышью и нативная сборка выбора взглядом подготовлены; фактический тест в Quest отложен до завершения текущего теста пользователя. Документация: handshake/AUTOPILOT_RU.md.
+
+2026-11-29: added a separate living district branch with three closed-loop SONIC
+residents, two local PPO boxing actors in shared physics, four visual residents,
+a gym and dance studio. The final 60 s single-world CUDA check had no falls or
+MuJoCo warnings. Standalone dual-view interactive smoke reached median 49.6 Hz
+after warm-up. Full Quest wearer validation remains pending. See
+[launch, exact scope and measurements](../handshake/LIVING_DISTRICT_RU.md).

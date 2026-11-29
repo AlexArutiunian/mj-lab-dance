@@ -16,7 +16,7 @@ ENCODER_DIMS=[4,290,290,60,6,120,120,9,12,288,24,24]
 
 
 class SonicTracker:
-    def __init__(self,repo=Path('/home/al/Github/GR00T-WholeBodyControl'),inspire=False,device='cpu',scene=None,second_house=False,physics_dt=.001,district=False):
+    def __init__(self,repo=Path('/home/al/Github/GR00T-WholeBodyControl'),inspire=False,device='cpu',scene=None,second_house=False,physics_dt=.001,district=False,crowd=False):
         self.repo=repo;self.bundle=Path('/home/al/.cache/g1-policies/sonic-low-latency/low_latency')
         spec=yaml.safe_load((self.bundle/'observation_config.yaml').read_text())
         expected=['encoder_mode_4','motion_joint_positions_10frame_step1','motion_joint_velocities_10frame_step1',
@@ -60,7 +60,7 @@ class SonicTracker:
         if scene is None:self.model=mujoco.MjModel.from_xml_string(model_xml)
         else:
             from .world_scene import compose_world
-            self.model,self.world_info=compose_world(model_xml,scene,second_house,district=district)
+            self.model,self.world_info=compose_world(model_xml,scene,second_house,district=district,crowd=crowd)
 
         self.body_q=np.array([self.model.joint(n).qposadr[0] for n in body_names])
         self.body_v=np.array([self.model.joint(n).dofadr[0] for n in body_names])
@@ -95,6 +95,7 @@ class SonicTracker:
         mujoco.mj_resetData(self.model,self.data);self.data.qpos[:7]=q[:7];self.data.qpos[self.body_q]=q[7:36]
         mujoco.mj_forward(self.model,self.data)
         self._reset_feedback(q)
+        if getattr(self,"crowd",None) is not None:self.crowd.reset()
     def _reset_feedback(self,q):
         self.finger_target=np.zeros(24)
         self.last_action=np.zeros(29);self.history=deque(maxlen=10)
@@ -119,20 +120,22 @@ class SonicTracker:
         target=np.asarray(target,float)
         if target.shape!=(24,) or not np.isfinite(target).all():raise ValueError('Expected 24 finite Inspire joint targets')
         if self.inspire:self.finger_target=np.clip(target,self.finger_ranges[:,0],self.finger_ranges[:,1])
-    def step(self,buffer,t):
-        target,_=buffer.at(t)
-        if not self.ready:self.reset(target)
-        actual=Rotation.from_quat(self.data.qpos[[4,5,6,3]])
-        poses=[];velocities=[];orientations=[]
-        for offset in self.steps*self.dt:
-            q,v=buffer.at(t+offset);poses.append(q[7:][ISAAC_TO_MJ]);velocities.append(v[ISAAC_TO_MJ])
-            relative=actual.inv()*Rotation.from_quat(q[[4,5,6,3]])
-            orientations.append(relative.as_matrix()[:,:2].reshape(-1))
+    def compute_control(self,buffer,t,infer=True):
+        if not self.ready:self.reset(buffer.at(t)[0])
+        root_q=getattr(self,'root_q',0);root_v=getattr(self,'root_v',0)
+        actual=Rotation.from_quat(self.data.qpos[root_q+np.array([4,5,6,3])])
+        self.history.append((self.data.qvel[root_v+3:root_v+6].copy(),(self.data.qpos[self.body_q]-self.default)[ISAAC_TO_MJ],
+                             self.data.qvel[self.body_v][ISAAC_TO_MJ].copy(),self.last_action.copy(),actual.inv().apply([0,0,-1.])))
+        if not infer:return self.default+self.last_action[np.argsort(ISAAC_TO_MJ)]*self.scale
+        times=t+self.steps*self.dt
+        if hasattr(buffer,'at_many'):qs,vs=buffer.at_many(times)
+        else:
+            samples=[buffer.at(at) for at in times];qs=np.array([q for q,_ in samples]);vs=np.array([v for _,v in samples])
+        poses=qs[:,7:][:,ISAAC_TO_MJ];velocities=vs[:,ISAAC_TO_MJ]
+        orientations=(actual.inv()*Rotation.from_quat(qs[:,[4,5,6,3]])).as_matrix()[:,:,:2].reshape(len(times),6)
         enc=np.zeros(1247,np.float32)
         enc[4:294]=np.asarray(poses).reshape(-1);enc[294:584]=np.asarray(velocities).reshape(-1)
         enc[584:644]=np.asarray(orientations).reshape(-1)  # encoder mode 0, unused modes zero-filled.
-        self.history.append((self.data.qvel[3:6].copy(),(self.data.qpos[self.body_q]-self.default)[ISAAC_TO_MJ],
-                             self.data.qvel[self.body_v][ISAAC_TO_MJ].copy(),self.last_action.copy(),actual.inv().apply([0,0,-1.])))
         hist=[np.stack([row[k] for row in self.history]).reshape(-1) for k in range(5)]
         tick=time.perf_counter();token=self.encoder.run(None,{'obs_dict':enc[None]})[0]
         dec=np.r_[token.reshape(-1),*hist].astype(np.float32)[None]
@@ -140,10 +143,22 @@ class SonicTracker:
         self.timings.append(1000*(time.perf_counter()-tick))
         if not np.isfinite(action).all():raise FloatingPointError('SONIC nonfinite action')
         self.last_action=action.copy();pd_target=self.default+action[np.argsort(ISAAC_TO_MJ)]*self.scale
+        return pd_target
+
+    def step(self,buffer,t):
+        begin=time.perf_counter()
+        pd_target=self.compute_control(buffer,t)
+        after_hero=time.perf_counter()
+        if getattr(self,"crowd",None) is not None:self.crowd.prepare(self.data.time)
+        after_crowd=time.perf_counter()
         for _ in range(self.physics_substeps):
             self.data.ctrl[self.body_a]=np.clip((pd_target-self.data.qpos[self.body_q])*self.kp-self.data.qvel[self.body_v]*self.kd,-self.effort,self.effort)
             if self.inspire:self.data.ctrl[self.finger_a]=self.finger_target
+            if getattr(self,"crowd",None) is not None:self.crowd.apply()
             mujoco.mj_step(self.model,self.data)
+            if getattr(self,"crowd",None) is not None:self.crowd.boxing.contacts()
+        if not hasattr(self,'stage_timings'):self.stage_timings=deque(maxlen=100)
+        self.stage_timings.append(np.array([after_hero-begin,after_crowd-after_hero,time.perf_counter()-after_crowd])*1000)
         if not np.isfinite(self.data.qpos).all():raise FloatingPointError('SONIC nonfinite state')
         low=self.data.qpos[2]<.35 and self.data.xpos[self.model.body('torso_link').id,2]<.30
         self.low_time=self.low_time+self.dt if low else 0.;self.fallen=self.low_time>=.5;self.frames+=1

@@ -234,3 +234,22 @@ Quest follow-up: operator clarified they had exited the application and could no
 2026-11-29: добавлена офлайн-карта Leaflet 1.9.4 с планировками из файлов сцены, подписями мест, масштабом и живой XY/yaw позицией из физики. Отдельная панель Quest справа от FPV; интерактивная страница на localhost:8766. Автопилот не добавлялся. Документация: handshake/MAP_RU.md.
 
 2026-11-29: в отдельной ветке experiment/g1-map-autopilot подготовлен симуляционный автопилот: python-pathfinding A*, коллизионная карта MuJoCo, pure pursuit и прежняя SONIC-политика. Четыре физических сценария завершены без падений; обход машины с нулём контактов. Выбор цели мышью и нативная сборка выбора взглядом подготовлены; фактический тест в Quest отложен до завершения текущего теста пользователя. Документация: handshake/AUTOPILOT_RU.md.
+
+## 2026-11-29: living district
+
+Added gym/ring, dance studio, nine residents and map targets in
+`experiment/g1-living-district`. Five residents are physical policy actors;
+four are explicitly visual, including an idle bartender. No autonomous pouring
+or acrobatics claimed. Sourced Home Gym GLB is cached with CC0 attribution/hash.
+
+Validated MuJoCo 3.5.0, one world, RTX 3080 Ti Laptop, CUDA, seed 11, dt .004:
+`python -m handshake.check_crowd --device cuda --seconds 60 --out handshake_runs/crowd/final`.
+No falls/warnings; walks 22.66/22.75 m, run 48.21 m; boxing contact .456 s,
+peak summed normal force 549.77 N. PPO export max error 2.51e-6 on 32 inputs.
+Three separate 55 s boxing tests at .95/1.05/1.15 m had no falls/warnings.
+
+Fixed duplicated source floor planes, NPZ decompression inside the control loop,
+and scalar future-pose sampling. Dual-render 15 s smoke measured median 49.6 Hz
+physics after warm-up. Unit/integration selection: 34 passed, 2 browser skips;
+actual Chrome browser selection: 2 passed. Interactive wearer review is pending.
+No recordings, checkpoint, generated mesh, APK or video added to Git.

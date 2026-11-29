@@ -211,6 +211,20 @@
         "licenseUrl": "https://grab3d.com/dl/electrical-cabinet/LICENSE.txt",
         "manifestUrl": "https://grab3d.com/dl/electrical-cabinet/manifest.json"
       }
+    },
+    {
+      "slug": "home-gym",
+      "sha256": "08bb8f4f22c89c097d3fe58159e0df2a4dc52f7acdf0931ff5271bd99db265db",
+      "page": "https://grab3d.com/models/sports/home-gym/",
+      "license": "CC0-1.0",
+      "origin": {
+        "method": "procedural",
+        "aiContent": false,
+        "aiAssistedCode": true,
+        "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+        "licenseUrl": "https://grab3d.com/dl/home-gym/LICENSE.txt",
+        "manifestUrl": "https://grab3d.com/dl/home-gym/manifest.json"
+      }
     }
   ]
 }

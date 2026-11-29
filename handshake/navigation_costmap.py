@@ -56,7 +56,7 @@ def inflate(occupied,origin,resolution,radius,timestamp):
 
 
 class SceneCostmap:
-    def __init__(self,model,data,resolution=.15,radius=.38,bounds=(-26,-17,30,103),height=(.12,1.55)):
+    def __init__(self,model,data,resolution=.15,radius=.38,bounds=(-26,-24,30,106),height=(.12,1.55)):
         self.model=model;self.resolution=resolution;self.radius=radius;self.height=height
         self.origin=np.asarray(bounds[:2],float)
         self.shape=tuple(np.ceil((np.asarray(bounds[2:])-self.origin)/resolution).astype(int)[::-1])

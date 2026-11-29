@@ -102,7 +102,7 @@ def test_browser_confirms_semantic_goal_and_exports_actual_gaze_rectangles(tmp_p
                 packet,_=receiver.recvfrom(100);assert parse(packet,time.monotonic(),0)[1]==[-6.5,4]
                 page.goto(f'http://127.0.0.1:{server.server_port}/?panel=1');page.wait_for_function('window.mapReady===true')
                 rects=page.evaluate('g1MapTargets()')
-                assert len(rects)==9
+                assert len(rects)==11
                 assert all(all(0<=v<=1 for v in t['rect']) for t in rects)
                 assert next(t for t in rects if t['caption']=='CAFE ENTRY')['goal']==[-6.5,4]
                 assert len(map_target_packet(rects))==8+52*len(rects)

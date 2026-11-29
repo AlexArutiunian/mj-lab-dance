@@ -1,0 +1,135 @@
+"""Three SONIC neighbours, two physical PPO boxers and visual venue performers.
+
+Physical neighbours share the hero's MuJoCo world and ONNX sessions. Each has
+its own proprioception, action history and neural locomotion planner state.
+Venue performers are motion playback, not learned interactive opponents.
+"""
+from collections import deque
+from pathlib import Path
+import copy
+import time
+import xml.etree.ElementTree as ET
+import mujoco
+import numpy as np
+from scipy.spatial.transform import Rotation,Slerp
+from .crowd_layout import RESIDENTS,ROUTES
+from .crowd_scene import robot_root
+from .sonic_navigation import Navigation,NeuralPlanner
+
+CACHE=Path.home()/'.cache/g1-world/crowd'
+DANCE=Path(__file__).resolve().parents[1]/'dance_sim/assets/policies/mimic/dance1_subject2_16s_faststart/params/dance1_subject2_16s_faststart.npz'
+
+class Motion:
+    def __init__(self,path):
+        with np.load(path) as source:
+            self.joints=np.asarray(source['joint_pos'],float)
+            self.pos=np.asarray(source['body_pos_w'][:,0],float)
+            self.quat=np.asarray(source['body_quat_w'][:,0],float)
+            self.fps=float(source['fps'].item())
+        if self.joints.shape[1]!=29 or not all(np.isfinite(v).all() for v in (self.joints,self.pos,self.quat)):
+            raise ValueError('Invalid NPC motion '+str(path))
+        self.duration=(len(self.joints)-1)/self.fps;self.blend=.9
+        self.rot=Slerp(np.arange(len(self.quat))/self.fps,Rotation.from_quat(self.quat[:,[1,2,3,0]]))
+        self.origin=self.pos[0].copy();self.origin[2]=0
+        self.heading=Rotation.from_quat(self.quat[0,[1,2,3,0]]).as_euler('xyz')[2]
+    def at(self,t):
+        t=t%(self.duration+self.blend)
+        if t<=self.duration:
+            k=min(int(t*self.fps),len(self.joints)-2);a=t*self.fps-k
+            q=(1-a)*self.joints[k]+a*self.joints[k+1]
+            p=(1-a)*self.pos[k]+a*self.pos[k+1]
+            r=self.rot(t)
+        else:
+            a=(t-self.duration)/self.blend;a=a*a*(3-2*a)
+            q=(1-a)*self.joints[-1]+a*self.joints[0];p=(1-a)*self.pos[-1]+a*self.pos[0]
+            r=Slerp([0,1],Rotation.from_quat(self.quat[[-1,0]][:,[1,2,3,0]]))(a)
+        local=Rotation.from_euler('z',-self.heading)
+        return np.r_[local.apply(p-self.origin),(local*r).as_quat()[[3,0,1,2]],q]
+
+class Crowd:
+    def __init__(self,hero,asynchronous=True):
+        self.tick=0;self.hero=hero;self.model=hero.model;self.data=hero.data;self.walkers=[];self.performers=[];self.timings=deque(maxlen=100)
+        self.planner=NeuralPlanner()
+        from .crowd_boxing import Boxing
+        self.boxing=Boxing(self.model,self.data,[r for r in RESIDENTS if r.role=='spar'])
+        self.names=[hero.model.joint(int(hero.model.dof_jntid[v])).name for v in hero.body_v]
+        # One tiny FK model is reused for all visual performers.
+        self.fk=mujoco.MjModel.from_xml_string(ET.tostring(robot_root(),encoding='unicode'));self.fkd=mujoco.MjData(self.fk)
+        self.fk_q=np.array([self.fk.joint(n).qposadr[0] for n in self.names])
+        clips={}
+        for r in RESIDENTS:
+            prefix='npc_'+r.name+'_'
+            if r.role in ('walk','run'):
+                c=copy.copy(hero);c.crowd=None;c.inspire=False
+                root=self.model.joint(prefix+'floating_base_joint')
+                c.root_q=int(root.qposadr[0]);c.root_v=int(root.dofadr[0])
+                c.body_q=np.array([self.model.joint(prefix+n).qposadr[0] for n in self.names])
+                c.body_v=np.array([self.model.joint(prefix+n).dofadr[0] for n in self.names])
+                c.body_a=np.array([self.model.actuator(prefix+hero.model.actuator(int(a)).name).id for a in hero.body_a])
+                c.timings=deque(maxlen=100);c.history=deque(maxlen=10);c.last_action=np.zeros(29)
+                self.model.dof_armature[c.body_v]=self.model.dof_armature[hero.body_v]
+                nav=Navigation(self.planner,asynchronous=asynchronous)
+                self.walkers.append(dict(resident=r,controller=c,nav=nav,waypoint=1,target=c.default.copy(),fallen=False))
+            elif r.role!='spar':
+                motion=None
+                if r.role!='idle':
+                    key=r.role
+                    if key not in clips:clips[key]=Motion(DANCE if key=='dance' else CACHE/'boxing.npz')
+                    motion=clips[key]
+                ids=[];bids=[]
+                for body in range(1,self.fk.nbody):
+                    name=self.fk.body(body).name
+                    ids.append(self.model.body_mocapid[self.model.body(prefix+name).id]);bids.append(body)
+                self.performers.append((r,motion,np.array(ids),np.array(bids)))
+        self.reset()
+    def reset(self):
+        for row in self.walkers:
+            c=row['controller'];r=row['resident'];q=np.r_[*r.xy,.78,np.cos(r.yaw/2),0,0,np.sin(r.yaw/2),c.default]
+            self.data.qpos[c.root_q:c.root_q+7]=q[:7];self.data.qpos[c.body_q]=q[7:]
+            self.data.qvel[c.root_v:c.root_v+6]=0;self.data.qvel[c.body_v]=0
+            self.data.ctrl[c.body_a]=0;c._reset_feedback(q);row['nav'].enter(q,self.data.time)
+            row['nav'].mode=2 if r.role=='run' else 1;row['waypoint']=1;row['fallen']=False;row['distance']=0.;row['previous_xy']=np.array(r.xy);row['legs']=0
+        self.boxing.reset()
+        self.animate(self.data.time);mujoco.mj_forward(self.model,self.data)
+    def animate(self,t):
+        for r,motion,ids,bids in self.performers:
+            q=motion.at(t+r.phase) if motion else np.r_[0,0,.78,1,0,0,0,self.hero.default]
+            rot=Rotation.from_euler('z',r.yaw)
+            self.fkd.qpos[:3]=rot.apply(q[:3])+[*r.xy,0]
+            self.fkd.qpos[3:7]=(rot*Rotation.from_quat(q[[4,5,6,3]])).as_quat()[[3,0,1,2]]
+            self.fkd.qpos[self.fk_q]=q[7:];mujoco.mj_kinematics(self.fk,self.fkd)
+            self.data.mocap_pos[ids]=self.fkd.xpos[bids];self.data.mocap_quat[ids]=self.fkd.xquat[bids]
+    def prepare(self,t):
+        tick=time.perf_counter();self.animate(t);self.boxing.prepare(t)
+        positions=[self.data.qpos[:2]]+[self.data.qpos[row['controller'].root_q:row['controller'].root_q+2] for row in self.walkers]
+        for index,row in enumerate(self.walkers):
+            c=row['controller'];r=row['resident'];nav=row['nav'];q=np.r_[self.data.qpos[c.root_q:c.root_q+7],self.data.qpos[c.body_q]]
+            row['distance']+=float(np.linalg.norm(q[:2]-row['previous_xy']));row['previous_xy']=q[:2].copy()
+            if not np.isfinite(q).all():raise FloatingPointError('Nonfinite NPC '+r.name)
+            row['fallen']=bool(q[2]<.5)
+            route=ROUTES[r.name];goal=np.array(route[row['waypoint']]);delta=goal-q[:2]
+            if np.linalg.norm(delta)<.75:row['legs']+=1;row['waypoint']=(row['waypoint']+1)%len(route);delta=np.array(route[row['waypoint']])-q[:2]
+            yaw=Rotation.from_quat(q[[4,5,6,3]]).as_euler('xyz')[2]
+            angle=np.arctan2(delta[1],delta[0]);error=np.arctan2(np.sin(angle-nav.heading),np.cos(angle-nav.heading))
+            speed=1.05 if r.role=='run' else .38
+            if abs(error)>.55:speed=0
+            else:speed*=min(1.,np.linalg.norm(delta)/1.5)
+            # Yield to the player and to neighbours. No pushing with applied forces.
+            near=any(np.linalg.norm(q[:2]-p)<(1.6 if j==0 else 1.25) for j,p in enumerate(positions) if j!=index+1)
+            if near or row['fallen']:speed=0
+            nav.set_command([speed,0,np.clip(1.3*error,-.45,.45)],t)
+            nav.tick(q,t,t,c.dt)
+            row['target']=c.compute_control(nav,t,infer=(self.tick+index)%2==0)
+        self.tick+=1
+        self.timings.append((time.perf_counter()-tick)*1000)
+    def apply(self):
+        self.boxing.apply()
+        for row in self.walkers:
+            c=row['controller']
+            self.data.ctrl[c.body_a]=np.clip((row['target']-self.data.qpos[c.body_q])*c.kp-self.data.qvel[c.body_v]*c.kd,-c.effort,c.effort)
+    def status(self):
+        return dict(physical_boxers=len(self.boxing.rows),boxing_contact_steps=self.boxing.contact_steps,boxing_contact_duration_s=self.boxing.contact_steps*self.model.opt.timestep,boxing_peak_contact_n=self.boxing.peak_contact_n,boxers=[dict(name=r["resident"].name,fallen=r["fallen"],root_z=float(self.data.qpos[r["root_q"]+2])) for r in self.boxing.rows],physical_neighbours=len(self.walkers),motion_performers=len(self.performers),
+                    update_median_ms=float(np.median(self.timings)) if self.timings else None,
+                    residents=[dict(name=row['resident'].name,role=row['resident'].role,fallen=row['fallen'],travel_m=row['distance'],completed_legs=row['legs'],xy=self.data.qpos[row['controller'].root_q:row['controller'].root_q+2].tolist()) for row in self.walkers])
+    def close(self):
+        for row in self.walkers:row['nav'].close()

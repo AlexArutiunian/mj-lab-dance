@@ -3,6 +3,8 @@ EXTRA_HOUSES = ((0,22), (2,38), (1,66))
 VENUES = {
     'restaurant': dict(title='Кафе и бар', center=(-14,4), half=(6,6), openings=((4,1.35),)),
     'entrance_hall': dict(title='Входной зал', center=(-14,27), half=(6,9), openings=((21,2.5),(27,1.7),(33,3.3))),
+    'gym': dict(title='Спортзал и ринг', center=(-14,-12), half=(6,6), openings=((-12,3),)),
+    'dance_studio': dict(title='Танцевальная студия', center=(-14,94), half=(6,6), openings=((94,3),)),
     'workshop': dict(title='Мастерская', center=(-14,48), half=(6,6), openings=((48,2.1),)),
 }
 FREIGHT = (-16,76)

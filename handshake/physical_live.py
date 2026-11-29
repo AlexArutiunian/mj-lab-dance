@@ -338,11 +338,12 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                         tracker.step(pose_source or buffer,target_time);status='RECORDED TEST' if mode=='recorded_test' else 'PHYSICS LIVE'
                 if nav_blocked and navigation.mode==0:status=nav_blocked
                 if bar is not None:bar.update(tracker.data)
-                with lock:snapshot.update(bar=bar.state() if bar else None,q=tracker.data.qpos.copy(),state=status,frames=tracker.frames,fallen=tracker.fallen,hz=hz,
+                with lock:snapshot.update(bar=bar.state() if bar else None,mocap_pos=tracker.data.mocap_pos.copy(),mocap_quat=tracker.data.mocap_quat.copy(),q=tracker.data.qpos.copy(),state=status,frames=tracker.frames,fallen=tracker.fallen,hz=hz,
                                           delay=effective_delay,minimum_delay=clock.minimum_delay,paused=paused,carry_mode=carry_mode,head_view=head_view)
             if now-last_report>=1:
                 hz=(tracker.frames-last_frames)/(now-last_report)
                 state=dict(timestamp=now,backend=args.backend,state=status,frames=tracker.frames,fallen=tracker.fallen,
+                    crowd=tracker.crowd.status() if getattr(tracker,'crowd',None) else None,
                     autopilot=autopilot.status() if autopilot else dict(enabled=False),operator_age_s=float(now-last_operator_received) if np.isfinite(last_operator_received) else None,
                     mode=mode,paused=paused,carry_mode=carry_mode,head_view=head_view,policy_device=getattr(tracker,'device','cpu'),navigation_mode=navigation.mode if navigation else 0,
                     planner_ms=navigation.planner.last_ms if navigation else None,
@@ -352,7 +353,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                     input_age_p95_s=float(np.percentile(ages,95)) if ages else None,
                     effective_delay_p95_s=float(np.percentile(delays,95)) if delays else None,
                     extended_delay_ticks=extended_ticks,control_ticks=control_ticks,
-                    physics_hz=hz,inference_median_ms=float(np.median(tracker.timings)) if tracker.timings else None,
+                    physics_hz=hz,step_stages_median_ms=np.median(tracker.stage_timings,axis=0).tolist() if getattr(tracker,'stage_timings',None) else None,inference_median_ms=float(np.median(tracker.timings)) if tracker.timings else None,
                     pose_xy=tracker.data.qpos[:2].tolist(),heading_rad=float(robot_yaw),world='district' if getattr(args,'district',False) else 'small',
                     root_xy_drift_m=float(np.linalg.norm(tracker.data.qpos[:2]-tracker.origin)) if tracker.ready else None)
                 Path(getattr(args,'status_file','/tmp/g1_physics_live.json')).write_text(json.dumps(state)+'\n');print(json.dumps(state),flush=True)
@@ -364,6 +365,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
         stop.set();raise
     finally:
         if autopilot is not None:autopilot.close()
+        if getattr(tracker,"crowd",None) is not None:tracker.crowd.close()
 
 
 def main():
@@ -375,6 +377,7 @@ def main():
     p.add_argument('--scene',type=Path,help='MolmoSpaces house MJCF; optional isolated world')
     p.add_argument('--second-house',action='store_true')
     p.add_argument('--autopilot',action='store_true',help='A* goals and pure-pursuit commands; flat ground, WALK NORMAL')
+    p.add_argument('--crowd',action='store_true',help='Physical SONIC residents and labelled motion performers; requires district')
     p.add_argument('--district',action='store_true',help='Expanded sourced district; requires district_assets cache')
     p.add_argument('--physics-dt',type=float,default=.001)
     p.add_argument('--start-paused',action='store_true')
@@ -393,13 +396,17 @@ def main():
     args=p.parse_args()
     if args.autopilot and (args.backend!='sonic' or not args.scene or not args.navigation):
         raise ValueError('Autopilot requires SONIC navigation and a scene')
+    if args.crowd and (not args.district or args.backend!='sonic'):raise ValueError('Crowd requires SONIC district')
     if args.backend=='twist2':
         from .twist_tracker import TwistTracker
         tracker=TwistTracker()
     elif args.backend=='sonic':
         from .sonic_tracker import SonicTracker
-        tracker=SonicTracker(inspire=True,device=args.policy_device,scene=args.scene,second_house=args.second_house,physics_dt=args.physics_dt,district=args.district)
+        tracker=SonicTracker(inspire=True,device=args.policy_device,scene=args.scene,second_house=args.second_house,physics_dt=args.physics_dt,district=args.district,crowd=args.crowd)
     else:tracker=GeneralTracker(args.proto)
+    if args.crowd:
+        from .crowd import Crowd
+        tracker.crowd=Crowd(tracker)
     horizon=float(max(tracker.steps)*tracker.dt)
     if args.delay<horizon+.02:raise ValueError('Buffer delay must cover future horizon plus transport margin')
     sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);sock.bind(('127.0.0.1',args.port));sock.setblocking(False)
@@ -471,6 +478,8 @@ def main():
             if now-last_render>=1/args.render_fps:
                 with lock:state=snapshot.copy()
                 visual.qpos[:]=state['q']
+                if 'mocap_pos' in state:
+                    visual.mocap_pos[:]=state['mocap_pos'];visual.mocap_quat[:]=state['mocap_quat']
                 mujoco.mj_kinematics(tracker.model,visual);mujoco.mj_comPos(tracker.model,visual);mujoco.mj_camlight(tracker.model,visual)
                 status=state['state'];cam.lookat[:]=[visual.qpos[0],visual.qpos[1],.85]
                 heading=Rotation.from_quat(visual.qpos[[4,5,6,3]]).as_euler('xyz',degrees=True)[2]

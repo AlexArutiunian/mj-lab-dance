@@ -25,7 +25,7 @@ def read_state(path):
         valid=valid and isinstance(heading,(int,float)) and math.isfinite(heading)
         fresh=bool(valid and -.1<=age<4)
         return dict(pose_xy=pose if fresh else None,heading_rad=heading if fresh else None,fresh=fresh,paused=raw.get('paused'),fallen=raw.get('fallen',False),navigation_mode=raw.get('navigation_mode'),carry_mode=raw.get('carry_mode',False),autopilot=raw.get('autopilot',dict(enabled=False)),
-                    reason='' if fresh else ('Позиция устарела' if valid else 'Позиция появится после следующего запуска симуляции'))
+                    crowd=raw.get('crowd') if fresh else None,reason='' if fresh else ('Позиция устарела' if valid else 'Позиция появится после следующего запуска симуляции'))
     except (OSError,ValueError,KeyError,TypeError):
         return dict(fresh=False,pose_xy=None,heading_rad=None,reason='Симуляция не запущена')
 

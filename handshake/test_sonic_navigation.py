@@ -62,3 +62,17 @@ def test_live_upper_reference_preserves_planned_legs_and_holds_last_valid_pose()
     invalid=target.copy();invalid[20]=np.nan
     assert not wrapped.update(invalid,.02)
     np.testing.assert_array_equal(wrapped.at(2.)[0][19:],actual[19:])
+
+
+def test_vector_sampling_matches_scalar_across_pending_boundary_and_clamping():
+    from .sonic_navigation import Plan,Navigation
+    from scipy.spatial.transform import Rotation
+    rng=np.random.default_rng(11);poses=rng.normal(size=(20,36));poses[:,3:7]=Rotation.random(20,random_state=rng).as_quat()[:,[3,0,1,2]]
+    a=Plan(1.,poses);b=Plan(1.25,poses[::-1]);times=np.linspace(.8,2.,101)
+    q,v=a.at_many(times)
+    for i,t in enumerate(times):
+        sq,sv=a.at(t);np.testing.assert_allclose(q[i],sq,atol=1e-12);np.testing.assert_allclose(v[i],sv,atol=1e-12)
+    n=Navigation.__new__(Navigation);n.hold=poses[0];n.active=a;n.pending=b
+    q,v=n.at_many(times)
+    for i,t in enumerate(times):
+        sq,sv=n.at(t);np.testing.assert_allclose(q[i],sq,atol=1e-12);np.testing.assert_allclose(v[i],sv,atol=1e-12)

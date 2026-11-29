@@ -130,6 +130,32 @@ def add_district(spec,scene_path):
     # Continuous flat paths from the street to each venue.
     for i,y in enumerate([4,21,27,33,48]):
         world.add_geom(name=f'venue_path{i}',type=mujoco.mjtGeom.mjGEOM_BOX,pos=[-6,y,.006],size=[2,1,.001],rgba=[.56,.55,.5,1],group=2,contype=0,conaffinity=0)
+    # Open-roof annexes share the existing sourced building materials.
+    for key in ['gym','dance_studio']:
+        z=VENUES[key];room(key,z['center'],z['half'],z['openings'])
+        label(key,'BOXING / TRAINING' if key=='gym' else 'DANCE STUDIO',[-7.85,z['center'][1],3.2])
+        solid(key+'_path',[-6,z['center'][1],-.015],[2,1.5,.015],(.56,.55,.5,1))
+    # Ground-level ring: open east gate, no inaccessible raised stage.
+    mat=solid('ring_mat',[-15,-12,.008],[2.5,2.5,.008],(.13,.22,.34,1));mat.contype=0;mat.conaffinity=0
+    for x in [-17.5,-12.5]:
+        for y in [-14.5,-9.5]:
+            solid(f'ring_post_{x}_{y}',[x,y,.72],[.065,.065,.72],(.75,.19,.18,1))
+    for i,z in enumerate([.45,.8,1.15]):
+        color=(.88,.22,.2,1) if i!=1 else (.9,.91,.93,1)
+        for name,a,b in [('west',[-17.5,-14.5,z],[-17.5,-9.5,z]),('north',[-17.5,-9.5,z],[-12.5,-9.5,z]),('south',[-17.5,-14.5,z],[-12.5,-14.5,z])]:
+            world.add_geom(name=f'ring_rope_{name}{i}',type=mujoco.mjtGeom.mjGEOM_CAPSULE,fromto=a+b,size=[.025,0,0],rgba=color,group=1,contype=1,conaffinity=15)
+    attach('home-gym','gym_equipment',[-17,-16,-.14],scale=(.7,.7,.7))
+    # A physical, damped training bag; contacts can swing it.
+    bag=world.add_body(name='gym_bag',pos=[-10.5,-13.5,2.35])
+    bag.add_joint(name='gym_bag_swing',type=mujoco.mjtJoint.mjJNT_BALL,damping=1.5)
+    bag.add_geom(name='gym_bag_chain',type=mujoco.mjtGeom.mjGEOM_CAPSULE,fromto=[0,0,0,0,0,-.35],size=[.015,0,0],mass=.2,rgba=[.4,.4,.43,1],group=1)
+    bag.add_geom(name='gym_bag_pad',type=mujoco.mjtGeom.mjGEOM_CAPSULE,fromto=[0,0,-.45,0,0,-1.25],size=[.18,0,0],mass=12,rgba=[.6,.16,.12,1],group=1,contype=1,conaffinity=15)
+    solid('gym_bag_support',[-10.5,-13.5,2.45],[.6,.06,.06],(.3,.32,.34,1))
+    # Studio wall panels and floor markings. These are coloured panels, not ray-traced mirrors.
+    for y in [90,92,94,96,98]:
+        solid('studio_panel_'+str(y),[-19.87,y,1.6],[.025,.85,.95],(.55,.7,.75,1))
+    for y in [92.5,96]:
+        g=solid('studio_mark_'+str(y),[-14,y,.012],[1.35,1.35,.002],(.29,.25,.22,1));g.contype=0;g.conaffinity=0
     add_bar_items(spec)
     return info
 
