@@ -1,0 +1,124 @@
+"""Local Quest + D415 session supervisor. Run with sh run.sh."""
+import argparse
+import fcntl
+import os
+from pathlib import Path
+import signal
+import subprocess
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGE = 'com.oculus.xrsamples.xrbodyfaceeyesocial'
+
+
+def adb(*args, timeout=12):
+    return subprocess.run(['adb', *args], capture_output=True, text=True, timeout=timeout)
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Quest + D415: запуск всей сессии; Ctrl+C останавливает её.')
+    parser.add_argument('--host', default='10.42.0.119', help='Wi-Fi адрес Quest')
+    parser.add_argument('--check', action='store_true', help='Проверить файлы без запуска GPU')
+    args = parser.parse_args()
+    paths = ['/home/al/.venvs/fab-l/bin/python', '/home/al/miniconda3/envs/tv/bin/python',
+             '/home/al/Github/mj-lab-dance/dance_sim/.venv/bin/python',
+             '/home/al/.venvs/instanthmr/bin/python',
+             '/home/al/.cache/g1-world/assets/scenes/procthor-10k-train/train_3_ceiling.xml']
+    missing = [p for p in paths if not Path(p).exists()]
+    if missing:
+        raise SystemExit('Не найдены зависимости:\n' + '\n'.join(missing))
+    if args.check:
+        print('Файлы окружений и сцены найдены. GPU не запускалась.')
+        return
+    lock = open('/tmp/g1-quest-session.lock', 'w')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise SystemExit('Сессия уже запущена. Останови её через Ctrl+C в первом терминале.')
+    devices = adb('devices').stdout.splitlines()[1:]
+    serials = [line.split()[0] for line in devices if '\tdevice' in line]
+    usb = next((s for s in serials if ':' not in s), None)
+    if usb:
+        # Enable wireless ADB while USB is available, so video survives unplugging.
+        adb('-s', usb, 'tcpip', '5555')
+        time.sleep(2)
+    adb('connect', args.host + ':5555')
+    devices = adb('devices').stdout.splitlines()[1:]
+    serials = [line.split()[0] for line in devices if '\tdevice' in line]
+    serial = args.host + ':5555' if args.host + ':5555' in serials else next(iter(serials), None)
+    if serial is None:
+        raise SystemExit('Quest не найден. Включи его, подключи USB и разреши USB debugging. Затем повтори sh run.sh.')
+    result = adb('-s', serial, 'shell', 'pm', 'path', PACKAGE)
+    if 'package:' not in result.stdout:
+        apk = ROOT / 'handshake_runs/checkpoints/20261129-quest-menu/G1Teleop.apk'
+        if not apk.exists():
+            raise SystemExit('Приложение G1Teleop не установлено; резервный APK не найден.')
+        result = adb('-s', serial, 'install', '-r', str(apk), timeout=90)
+        if result.returncode:
+            raise SystemExit(result.stdout + result.stderr)
+    logs = ROOT / 'handshake_runs' / 'sessions' / time.strftime('%Y%m%d-%H%M%S')
+    logs.mkdir(parents=True)
+    env = os.environ.copy()
+    env.setdefault('DISPLAY', ':0')
+    env.setdefault('XAUTHORITY', '/run/user/1000/gdm/Xauthority')
+    env.setdefault('MUJOCO_GL', 'egl')
+    gmr_env = env.copy()
+    gmr_env['PYTHONPATH'] = '/home/al/Github/neurohumanoid_RL_retargeting_g1/retargeting/GMR:' + str(ROOT)
+    commands = [
+        ('sorter', [paths[1], '-u', '-m', 'handshake.sorter_live', '--full-body', '--stabilize', '--workspace', 'fullbody', '--input-port', '15559', '--output-port', '15561'], env),
+        ('fullbody', [paths[2], '-u', '-m', 'handshake.fullbody_live', '--physics', '--stabilize', '--feet-orientation'], gmr_env),
+        ('world', ['bash', 'handshake/run_world.sh'], env),
+        ('capture', ['bash', 'handshake/run_fab_l.sh'], env),
+        ('quest-main', ['bash', 'handshake/run_quest_wifi.sh', args.host], env),
+        ('quest-fpv', ['bash', 'handshake/run_quest_fpv.sh', args.host], env),
+    ]
+    children = []
+    files = []
+    def interrupted(signum, frame):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, interrupted)
+    print('Запускаю сессию. Логи:', logs)
+    print('Камера D415 должна быть подключена; Quest — в Wi-Fi сети ноутбука.')
+    try:
+        for name, cmd, child_env in commands:
+            out = open(logs / (name + '.log'), 'w')
+            files.append(out)
+            child = subprocess.Popen(cmd, cwd=ROOT, env=child_env, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+            children.append((name, child))
+        result = adb('-s', serial, 'shell', 'am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c', 'org.khronos.openxr.intent.category.IMMERSIVE_HMD', '-n', PACKAGE + '/.MainActivity')
+        if result.returncode or 'Error' in result.stdout:
+            raise RuntimeError('Не удалось открыть Quest: ' + result.stdout + result.stderr)
+        print('Приложение открыто. Загрузка моделей занимает некоторое время. Старт на паузе: A / RESUME. X: руки NORMAL/CARRY. Остановка: Ctrl+C.')
+        while True:
+            for name, child in children:
+                if child.poll() is not None:
+                    raise RuntimeError(f'{name} завершился (код {child.returncode}). См. {logs / (name + ".log")}')
+            time.sleep(1)
+    except KeyboardInterrupt:
+        print('\nОстанавливаю сессию…')
+    finally:
+        for _, child in children:
+            try:
+                os.killpg(child.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        deadline = time.monotonic() + 8
+        for _, child in children:
+            try:
+                child.wait(timeout=max(.1, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+        try:
+            adb('-s', serial, 'shell', 'am', 'force-stop', PACKAGE, timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        for out in files:
+            out.close()
+        print('Сессия остановлена, GPU освобождена.')
+
+
+if __name__ == '__main__':
+    main()
