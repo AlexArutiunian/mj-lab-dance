@@ -34,7 +34,7 @@ index 0ab317a..31ec930 100755
    <uses-permission android:name="com.oculus.permission.HAND_TRACKING" />
    <application
 diff --git a/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp b/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp
-index fd51a2d..e0cc90e 100755
+index fd51a2d..4a7df24 100755
 --- a/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp
 +++ b/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp
 @@ -28,6 +28,14 @@ Authors     :   John Kearney
@@ -52,13 +52,14 @@ index fd51a2d..e0cc90e 100755
  
  #include "XrApp.h"
  
-@@ -37,8 +45,42 @@ Authors     :   John Kearney
+@@ -37,8 +45,48 @@ Authors     :   John Kearney
  #include "Input/AxisRenderer.h"
  #include "Render/SimpleBeamRenderer.h"
  #include "Render/GeometryRenderer.h"
-+#include "/home/al/Github/mj-lab-dance-handshake/handshake/quest_video_panel.h"
-+#include "/home/al/Github/mj-lab-dance-handshake/handshake/quest_hand_ui.h"
-+#include "/home/al/Github/mj-lab-dance-handshake/handshake/gaze_dwell.h"
++#include "/home/al/Github/mj-lab-dance-autopilot/handshake/quest_video_panel.h"
++#include "/home/al/Github/mj-lab-dance-autopilot/handshake/quest_hand_ui.h"
++#include "/home/al/Github/mj-lab-dance-autopilot/handshake/gaze_dwell.h"
++#include "/home/al/Github/mj-lab-dance-autopilot/handshake/quest_map_gaze.h"
 +
 +
 +#pragma pack(push, 1)
@@ -91,11 +92,16 @@ index fd51a2d..e0cc90e 100755
 +    G1VideoPanel g1VideoPanel_;
 +    G1VideoPanel g1FpvPanel_{1280,720,10086};
 +    G1VideoPanel g1MapPanel_{900,1100,10087};
++    G1MapGaze g1MapGaze_;
++    int g1MapSocket_=-1;
++    OVRFW::VRMenuObject* g1MapHint_=nullptr;
++    OVR::Vector3f g1MapPosition_{2.75f,1.65f,-2.2f};
++    OVR::Quatf g1MapRotation_=OVR::Quat<float>::FromRotationVector({0,OVR::DegreeToRad(-28.f),0});
 +    G1HandUi g1HandUi_;
     public:
      static constexpr std::string_view sampleExplanation =
          "OpenXR Body / Face / Eye Social SDK Sample                        \n"
-@@ -61,14 +103,17 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -61,14 +109,17 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
      // Returns a list of OpenXr extensions needed for this app
      virtual std::vector<const char*> GetExtensions() override {
          std::vector<const char*> extensions = XrApp::GetExtensions();
@@ -115,7 +121,7 @@ index fd51a2d..e0cc90e 100755
          if (false == ui_.Init(context, GetFileSys())) {
              ALOG("TinyUI::Init FAILED.");
              return false;
-@@ -82,10 +127,11 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -82,10 +133,11 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
              XR_TYPE_SYSTEM_FACE_TRACKING_PROPERTIES2_FB};
  
          XrSystemProperties systemProperties{XR_TYPE_SYSTEM_PROPERTIES};
@@ -130,7 +136,7 @@ index fd51a2d..e0cc90e 100755
          OXR(xrGetSystemProperties(GetInstance(), GetSystemId(), &systemProperties));
  
          if (!bodyTrackingSystemProperties.supportsBodyTracking) {
-@@ -156,6 +202,7 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -156,6 +208,7 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
      }
  
      virtual void AppShutdown(const xrJava* context) override {
@@ -138,7 +144,7 @@ index fd51a2d..e0cc90e 100755
          /// unhook extensions for body tracking
          xrCreateBodyTrackerFB_ = nullptr;
          xrDestroyBodyTrackerFB_ = nullptr;
-@@ -177,6 +224,7 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -177,6 +230,7 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
      }
  
      virtual bool SessionInit() override {
@@ -146,7 +152,7 @@ index fd51a2d..e0cc90e 100755
          CreateSampleDescriptionPanel();
  
          /// Init session bound objects
-@@ -243,6 +291,7 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -243,6 +297,7 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
          // Label for mouth
          mouthLabel_ = ui_.AddLabel(
              EmojiExpressionString[(size_t)emojiExpression_], {2.0f, 0.5f, -1.5f}, {250.0f, 100.0f});
@@ -154,7 +160,7 @@ index fd51a2d..e0cc90e 100755
          mouthLabel_->SetLocalRotation(
              OVR::Quat<float>::FromRotationVector({0, OVR::DegreeToRad(-45.0f), 0}));
  
-@@ -250,6 +299,10 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -250,6 +305,11 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
      }
  
      virtual void SessionEnd() override {
@@ -162,10 +168,11 @@ index fd51a2d..e0cc90e 100755
 +        g1VideoPanel_.Stop();
 +        g1FpvPanel_.Stop();
 +        g1MapPanel_.Stop();
++        if(g1MapSocket_>=0){close(g1MapSocket_);g1MapSocket_=-1;}
          if (xrDestroyBodyTrackerFB_) {
              OXR(xrDestroyBodyTrackerFB_(bodyTracker_));
          }
-@@ -276,6 +329,9 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -276,6 +336,9 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
  
      // Update state
      virtual void Update(const OVRFW::ovrApplFrameIn& in) override {
@@ -175,7 +182,7 @@ index fd51a2d..e0cc90e 100755
          auto isValid = [](XrSpaceLocationFlags flags) -> bool {
              constexpr XrSpaceLocationFlags isValid =
                  XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_POSITION_VALID_BIT;
-@@ -283,6 +339,30 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -283,6 +346,30 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
          };
  
          ui_.HitTestDevices().clear();
@@ -206,7 +213,7 @@ index fd51a2d..e0cc90e 100755
  
          /// Body
          if (bodyTracker_ != XR_NULL_HANDLE) {
-@@ -299,6 +379,7 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -299,6 +386,7 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
              locateInfo.time = ToXrTime(in.PredictedDisplayTime);
  
              OXR(xrLocateBodyJointsFB_(bodyTracker_, &locateInfo, &locations));
@@ -214,7 +221,7 @@ index fd51a2d..e0cc90e 100755
  
              if (locations.skeletonChangedCount != skeletonChangeCount_) {
                  skeletonChangeCount_ = locations.skeletonChangedCount;
-@@ -460,15 +541,71 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -460,15 +548,72 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
          if (in.LeftRemoteTracked) {
              controllerRenderL_.Update(in.LeftRemotePose);
              const bool didPinch = in.LeftRemoteIndexTrigger > 0.5f;
@@ -230,6 +237,7 @@ index fd51a2d..e0cc90e 100755
  
          ui_.Update(in);
 +        UpdateGazeMenu(in,step);
++        UpdateMapGaze(in,step);
 +        bool pauseHovered=false,carryHovered=false;
 +        for(const auto& device:ui_.HitTestDevices()) {
 +            pauseHovered |= device.hitObject==g1PauseButton_;
@@ -288,7 +296,7 @@ index fd51a2d..e0cc90e 100755
          beamRenderer_.Update(in, ui_.HitTestDevices());
      }
  
-@@ -485,41 +622,271 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -485,41 +630,311 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
              controllerRenderR_.Render(out.Surfaces);
          }
  
@@ -310,10 +318,18 @@ index fd51a2d..e0cc90e 100755
 +        auto fpv=ui_.AddLabel("FPV - waiting for simulation",{0.f,1.15f,-2.2f},{1600,900});
 +        g1FpvPanel_.Start(fpv,ui_.GetGuiSys(),1600,900);
 +        fpv->AddFlags(OVRFW::VRMENUOBJECT_DONT_HIT_ALL);
-+        auto districtMap=ui_.AddLabel("Map - waiting for laptop",{2.75f,1.65f,-2.2f},{900,1100});
-+        districtMap->SetLocalRotation(OVR::Quat<float>::FromRotationVector({0,OVR::DegreeToRad(-28.f),0}));
++        auto districtMap=ui_.AddLabel("Map - waiting for laptop",g1MapPosition_,{900,1100});
++        districtMap->SetLocalRotation(g1MapRotation_);
 +        g1MapPanel_.Start(districtMap,ui_.GetGuiSys(),900,1100);
-+        districtMap->AddFlags(OVRFW::VRMENUOBJECT_DONT_HIT_ALL);
++        districtMap->AddFlags(OVRFW::VRMENUOBJECT_HIT_ONLY_BOUNDS);
++        g1MapHint_=ui_.AddLabel("PAUSE TO SELECT ON MAP",{2.75f,2.88f,-2.2f},{900,65});
++        g1MapHint_->SetLocalRotation(g1MapRotation_);
++        g1MapHint_->AddFlags(OVRFW::VRMENUOBJECT_DONT_HIT_ALL);
++        g1MapSocket_=socket(AF_INET,SOCK_DGRAM,0);
++        if(g1MapSocket_>=0){
++            sockaddr_in address{};address.sin_family=AF_INET;address.sin_port=htons(10088);address.sin_addr.s_addr=INADDR_ANY;
++            if(bind(g1MapSocket_,reinterpret_cast<sockaddr*>(&address),sizeof(address))<0){close(g1MapSocket_);g1MapSocket_=-1;}
++        }
 +        auto left=[this](const char* text,float y,std::function<void()> action) {
 +            auto* button=ui_.AddButton(text,{-2.02f,y,-2.14f},{300,85},action);
 +            g1MenuItems_.push_back(button);
@@ -358,6 +374,7 @@ index fd51a2d..e0cc90e 100755
 +        right("ZOOM OUT",.32f,[this](){g1VideoPanel_.Control(1,0,0,.2);});
 +        right("RESET ROBOT",.08f,[this](){g1ResetRequested_=0;});
 +        right("HARD RESET",-.16f,[this](){g1ResetRequested_=1;});
++        right("STOP AUTOPILOT",-.40f,[this](){g1VideoPanel_.Control(12,0,0,0);});
 +        // Movement arrows remain available separately; settings cannot be
 +        // operated while the robot is following the operator's arms.
 +        for(auto* arrow:g1NavButtons_)
@@ -447,13 +464,46 @@ index fd51a2d..e0cc90e 100755
  
 -        /// Render eyes
 -        axisRenderer_.Render(OVR::Matrix4f(), in, out);
++    void UpdateMapGaze(const OVRFW::ovrApplFrameIn& in,float dt) {
++        if(g1MapSocket_>=0){
++            unsigned char packet[1200];
++            while(true){
++                auto size=recv(g1MapSocket_,packet,sizeof(packet),MSG_DONTWAIT);
++                if(size<0)break;
++                g1MapGaze_.Receive(packet,size,in.PredictedDisplayTime);
++            }
++        }
++        auto inverse=g1MapRotation_.Inverted();
++        auto origin=inverse.Rotate(in.HeadPose.Translation-g1MapPosition_);
++        auto direction=inverse.Rotate(in.HeadPose.Rotation.Rotate({0,0,-1}));
++        bool menuHit=false;
++        for(const auto& device:ui_.HitTestDevices())if(device.deviceNum==202)
++            menuHit=std::find(g1MenuItems_.begin(),g1MenuItems_.end(),device.hitObject)!=g1MenuItems_.end();
++        const bool selected=g1MapGaze_.Step({origin.x,origin.y,origin.z},{direction.x,direction.y,direction.z},in.PredictedDisplayTime,dt,g1Paused_&&!menuHit);
++        const auto* target=g1MapGaze_.Hovered();
++        if(selected&&target){
++            g1VideoPanel_.Control(11,target->goalX,target->goalY,0);
++            ALOG("G1Map goal %s x=%f y=%f",target->caption,target->goalX,target->goalY);
++        }
++        if(g1MapHint_){
++            if(target){
++                char text[128];
++                if(g1MapGaze_.Chosen())std::snprintf(text,sizeof(text),"GOAL SENT: %s | A: RESUME",target->caption);
++                else std::snprintf(text,sizeof(text),"LOOK: %s %d%%",target->caption,int(100*g1MapGaze_.Progress()));
++                g1MapHint_->SetText(text);
++            }else g1MapHint_->SetText(g1Paused_?"LOOK AT A MAP LABEL FOR 1.2s":"PAUSE TO SELECT ON MAP");
++        }
++    }
+ 
+-        for (auto& gr : eyeRenderers) {
+-            gr.Render(out.Surfaces);
 +    void InitG1BodyUdp() {
 +#if defined(__ANDROID__)
 +        g1BodySocket_ = socket(AF_INET, SOCK_DGRAM, 0);
 +        if (g1BodySocket_ < 0) {
 +            ALOG("G1Body UDP socket creation failed");
 +            return;
-+        }
+         }
 +        int enabled = 1;
 +        setsockopt(g1BodySocket_, SOL_SOCKET, SO_BROADCAST, &enabled, sizeof(enabled));
 +        std::memset(&g1BodyAddr_, 0, sizeof(g1BodyAddr_));
@@ -464,23 +514,15 @@ index fd51a2d..e0cc90e 100755
 +#endif
 +    }
  
--        for (auto& gr : eyeRenderers) {
--            gr.Render(out.Surfaces);
+-        /// Render beams
+-        beamRenderer_.Render(in, out);
 +    void ShutdownG1BodyUdp() {
 +#if defined(__ANDROID__)
 +        if (g1BodySocket_ >= 0) {
 +            close(g1BodySocket_);
 +            g1BodySocket_ = -1;
-         }
++        }
 +#endif
-+    }
- 
--        /// Render beams
--        beamRenderer_.Render(in, out);
-+    static bool G1PoseValid(XrSpaceLocationFlags flags) {
-+        constexpr XrSpaceLocationFlags required =
-+            XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_POSITION_VALID_BIT;
-+        return (flags & required) == required;
      }
  
 -    void CreateSampleDescriptionPanel() {
@@ -498,6 +540,12 @@ index fd51a2d..e0cc90e 100755
 -        // Tilt the description billboard 45 degrees towards the user
 -        descriptionLabel->SetLocalRotation(
 -            OVR::Quat<float>::FromRotationVector({0, OVR::DegreeToRad(-45.0f), 0}));
++    static bool G1PoseValid(XrSpaceLocationFlags flags) {
++        constexpr XrSpaceLocationFlags required =
++            XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_POSITION_VALID_BIT;
++        return (flags & required) == required;
++    }
++
 +    void SendG1BodyPacket(XrTime time) {
 +#if defined(__ANDROID__)
 +        if (g1BodySocket_ < 0 || bodyTracker_ == XR_NULL_HANDLE || xrLocateBodyJointsFB_ == nullptr) {
@@ -586,7 +634,7 @@ index fd51a2d..e0cc90e 100755
      }
  
     public:
-@@ -531,6 +898,41 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -531,6 +946,41 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
  
      /// Body - tracker handle
      XrBodyTrackerFB bodyTracker_ = XR_NULL_HANDLE;

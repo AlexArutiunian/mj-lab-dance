@@ -1,0 +1,2 @@
+# Additional dependency in the existing fab-l environment.
+pathfinding==1.0.23

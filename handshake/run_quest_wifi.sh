@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
-cd /home/al/Github/mj-lab-dance-handshake
+cd "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 quest_host=${1:-10.42.0.119}
 while true; do
   /home/al/.venvs/instanthmr/bin/python -u -m handshake.send_quest_video \
