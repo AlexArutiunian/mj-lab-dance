@@ -17,3 +17,9 @@ SDK-патчи: handshake/native_quest_dashboard.patch и patches/quest_tinyui_p
 Точное физическое состояние до выключения не выгружалось; после загрузки мир стартует заново. Записи/метрики в handshake_runs/, ассеты в ~/.cache/g1-world, вне Git.
 
 2026-11-29: restored all six pipeline processes after reboot; D415 detected, FAB approximately29FPS, both Quest streams connected, performance profile restored. Added paused-menu repositioning after XR frame gap>0.5sec or head translation>0.45m, preventing a menu anchored where the headset lay during boot. APK built/installed. Native dwell regression test passed. Operator will test in the headset separately; do not request simultaneous chat replies or restart during that test.
+
+### Сброс робота и мира
+
+В меню паузы добавлены два отдельных действия. RESET ROBOT выбирается удержанием взгляда 1,2 секунды: робот встаёт в нейтральную позу в текущих координатах XY с сохранением направления. Положения и скорости предметов, а также время симуляции сохраняются. HARD RESET требует удержания взгляда 2 секунды и возвращает весь мир и робота в начальное состояние. После обоих действий симуляция остаётся на паузе; продолжение через RESUME.
+
+Обновлённый APK установлен 29 ноября. Для загрузки новых команд физика однократно перезапущена с разрешения пользователя. PID нового процесса при запуске: 118841.

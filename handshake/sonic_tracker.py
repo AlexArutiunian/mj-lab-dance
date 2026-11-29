@@ -94,9 +94,27 @@ class SonicTracker:
     def reset(self,q):
         mujoco.mj_resetData(self.model,self.data);self.data.qpos[:7]=q[:7];self.data.qpos[self.body_q]=q[7:36]
         mujoco.mj_forward(self.model,self.data)
+        self._reset_feedback(q)
+    def _reset_feedback(self,q):
+        self.finger_target=np.zeros(24)
         self.last_action=np.zeros(29);self.history=deque(maxlen=10)
         for _ in range(10):self.history.append((np.zeros(3),np.zeros(29),np.zeros(29),np.zeros(29),np.array([0,0,-1.])))
         self.ready=True;self.fallen=False;self.low_time=0.;self.origin=q[:2].copy()
+    def reset_robot(self,q):
+        """Reset only the robot; preserve every other body's qpos/qvel and time."""
+        root=self.model.body('pelvis').id
+        bodies=self.model.body_rootid==root
+        dofs=bodies[self.model.dof_bodyid]
+        self.data.qpos[:7]=q[:7];self.data.qpos[self.body_q]=q[7:36]
+        if self.inspire:
+            from .inspire_retarget import FINGER_NAMES
+            for name in FINGER_NAMES:self.data.qpos[self.model.joint(name).qposadr[0]]=0
+            self.data.ctrl[self.finger_a]=0
+        self.data.qvel[dofs]=0;self.data.qacc[dofs]=0
+        self.data.qacc_warmstart[dofs]=0;self.data.qfrc_applied[dofs]=0
+        self.data.xfrc_applied[bodies]=0;self.data.ctrl[self.body_a]=0
+        self._reset_feedback(q);mujoco.mj_forward(self.model,self.data)
+
     def set_fingers(self,target):
         target=np.asarray(target,float)
         if target.shape!=(24,) or not np.isfinite(target).all():raise ValueError('Expected 24 finite Inspire joint targets')

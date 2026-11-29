@@ -125,6 +125,17 @@ class GeneralTracker:
         self.fallen=self.low_time>=.5;self.frames+=1
 
 
+def reset_scene_state(tracker,navigation,hard,now):
+    """Soft: neutral robot at its current XY/yaw. Hard: initial whole scene."""
+    xy=np.zeros(2) if hard else tracker.data.qpos[:2].copy()
+    yaw=0. if hard else Rotation.from_quat(tracker.data.qpos[[4,5,6,3]]).as_euler('xyz')[2]
+    home=np.r_[xy,.78,Rotation.from_euler('z',yaw).as_quat()[[3,0,1,2]],tracker.default]
+    if hard:tracker.reset(home)
+    else:tracker.reset_robot(home)
+    if navigation is not None:navigation.enter(home,now);navigation.mode=1
+    return home
+
+
 def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
     """Own physics state; publish snapshots without blocking on image rendering."""
     buffer=ReferenceBuffer();hands=deque(maxlen=200);horizon=max(tracker.steps)*tracker.dt;mode='live'
@@ -146,6 +157,13 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
             try:
                 while True:
                     raw=sock.recv(4096)
+                    if raw in (b'G1RP',b'G1RW') and hasattr(tracker,'reset_robot'):
+                        reset_scene_state(tracker,navigation,raw==b'G1RW',now)
+                        paused=True;resume_pose=False;nav_exit=False;nav_blocked=None
+                        carry_mode=False;nav_upper=None;pose_source=None
+                        buffer=ReferenceBuffer();hands.clear();clock.reset();head_steering.reset()
+                        manual_command[:]=0;manual_received=now
+                        continue
                     if raw[:4]==b'G1PA' and len(raw)==8:
                         requested=struct.unpack_from('<I',raw,4)[0]
                         if requested in (0,1) and bool(requested)!=paused:
@@ -378,6 +396,10 @@ def main():
                     continue
                 if command[0]==8:
                     sock.sendto(struct.pack('<4sfff',b'G1HD',*command[1:]),('127.0.0.1',args.port));continue
+                if command[0]==10:
+                    if command[1] in (0.,1.):
+                        sock.sendto(b'G1RW' if command[1]==1 else b'G1RP',('127.0.0.1',args.port))
+                    continue
                 if command[0]==9:
                     sock.sendto(b'G1HC',('127.0.0.1',args.port));continue
                 if command[0]==5:
