@@ -1,3 +1,171 @@
+diff --git a/Samples/3rdParty/CMakeLists.txt b/Samples/3rdParty/CMakeLists.txt
+index f733d4c..d9dba9c 100755
+--- a/Samples/3rdParty/CMakeLists.txt
++++ b/Samples/3rdParty/CMakeLists.txt
+@@ -102,6 +102,9 @@ function(find_stb)
+     )
+ 
+     add_library(stb STATIC ${STB_SRC})
++    if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
++        target_compile_options(stb PRIVATE -O3)
++    endif()
+ 
+     target_include_directories(stb PUBLIC ${CMAKE_CURRENT_LIST_DIR}/stb/src)
+ endfunction()
+diff --git a/Samples/3rdParty/stb/src/stb_image.c b/Samples/3rdParty/stb/src/stb_image.c
+index 9032264..65e83a2 100755
+--- a/Samples/3rdParty/stb/src/stb_image.c
++++ b/Samples/3rdParty/stb/src/stb_image.c
+@@ -218,6 +218,9 @@ publish, and distribute this file as you see fit.
+ 
+ #include "stb_image.h"
+ 
++#if defined(__aarch64__) || defined(__ARM_NEON)
++#define STBI_NEON
++#endif
+ #define STB_IMAGE_IMPLEMENTATION
+ 
+ #ifdef STB_IMAGE_IMPLEMENTATION
+diff --git a/Samples/SampleXrFramework/Src/Input/TinyUI.cpp b/Samples/SampleXrFramework/Src/Input/TinyUI.cpp
+index 9864ec4..56e8786 100755
+--- a/Samples/SampleXrFramework/Src/Input/TinyUI.cpp
++++ b/Samples/SampleXrFramework/Src/Input/TinyUI.cpp
+@@ -177,6 +177,9 @@ bool TinyUI::Init(
+     }
+     std::string fontName;
+     GetLocale().GetLocalizedString("@string/font_name", "efigs.fnt", fontName);
++    // Bundle and load our own font. The old apk://font host refers to the
++    // system activities APK, which no longer provides it on this Quest OS.
++    fontName = "apk:///res/raw/efigs.fnt";
+ 
+     GuiSys = OvrGuiSys::Create(context);
+     if (nullptr == GuiSys) {
+@@ -195,8 +198,13 @@ bool TinyUI::Init(
+ }
+ 
+ void TinyUI::Shutdown() {
++    // Both SessionEnd and AppShutdown may release the UI on Android exit.
++    if (GuiSys == nullptr) {
++        return;
++    }
+     GuiSys->GetDebugLines().Shutdown();
+     OvrGuiSys::Destroy(GuiSys);
++    GuiSys = nullptr;
+ }
+ 
+ void TinyUI::AddHitTestRay(const OVR::Posef& ray, bool isClicking, int deviceNum) {
+@@ -218,6 +226,18 @@ OVR::Posef TinyUI::GetWorldPose(OVRFW::VRMenuObject* obj) {
+     return p;
+ }
+ 
++void TinyUI::SetWorldPose(OVRFW::VRMenuObject* obj,const OVR::Posef& pose) {
++    auto it=Menus.find(obj);
++    if(it!=Menus.end())it->second->SetMenuPose(pose);
++}
++
++bool TinyUI::ActivateButton(OVRFW::VRMenuObject* obj) {
++    auto it=ButtonHandlers.find(obj);
++    if(it==ButtonHandlers.end())return false;
++    ALOG("G1UI gaze button=%s",obj->GetText().c_str());
++    it->second();return true;
++}
++
+ void TinyUI::Update(const OVRFW::ovrApplFrameIn& in) {
+     /// Hit test
+ 
+@@ -255,24 +275,23 @@ void TinyUI::Update(const OVRFW::ovrApplFrameIn& in) {
+                         device.hitObject->SetSurfaceColor(0, HoverColor);
+                     }
+                     pointerEnd = targetEnd;
+-                    if (device.clicked) {
+-                        // debounce
+-                        for (auto& prevFrameDevice : PreviousFrameDevices) {
+-                            if (device.deviceNum == prevFrameDevice.deviceNum &&
+-                                device.hitObject == prevFrameDevice.hitObject) {
+-                                if (prevFrameDevice.clicked == false) {
+-                                    // click highlight
+-                                    if (UpdateColors) {
+-                                        device.hitObject->SetSurfaceColor(0, HighlightColor);
+-                                    }
+-                                    // run event handler
+-                                    it->second();
+-                                    hitHandled = true;
+-                                }
+-                                break;
+-                            }
++                    // Detect the press edge by device, independent of which
++                    // target the ray hit in the previous frame. Pinching can
++                    // move the aim ray, so requiring the same previous target
++                    // silently loses otherwise valid button presses.
++                    bool wasPressed = true; // newly acquired hands must release first
++                    for (const auto& previous : PreviousFrameDevices) {
++                        if (previous.deviceNum == device.deviceNum) {
++                            wasPressed = previous.clicked;
++                            break;
+                         }
+                     }
++                    if (device.clicked && !wasPressed && !hitHandled) {
++                        if (UpdateColors) device.hitObject->SetSurfaceColor(0, HighlightColor);
++                        ALOG("G1UI click device=%d button=%s",device.deviceNum,device.hitObject->GetText().c_str());
++                        it->second();
++                        hitHandled = true;
++                    }
+                 }
+             }
+         }
+diff --git a/Samples/SampleXrFramework/Src/Input/TinyUI.h b/Samples/SampleXrFramework/Src/Input/TinyUI.h
+index 67ee72e..19bf959 100755
+--- a/Samples/SampleXrFramework/Src/Input/TinyUI.h
++++ b/Samples/SampleXrFramework/Src/Input/TinyUI.h
+@@ -111,6 +111,8 @@ class TinyUI {
+     void AddHitTestRay(const OVR::Posef& ray, bool isClicking, int deviceNum = 0);
+ 
+     OVR::Posef GetWorldPose(OVRFW::VRMenuObject* obj);
++    void SetWorldPose(OVRFW::VRMenuObject* obj,const OVR::Posef& pose);
++    bool ActivateButton(OVRFW::VRMenuObject* obj);
+ 
+     /// ui toggle
+     void ShowAll();
+diff --git a/Samples/SampleXrFramework/Src/XrApp.cpp b/Samples/SampleXrFramework/Src/XrApp.cpp
+index fcfb8ec..1257f7a 100755
+--- a/Samples/SampleXrFramework/Src/XrApp.cpp
++++ b/Samples/SampleXrFramework/Src/XrApp.cpp
+@@ -127,10 +127,10 @@ void XrApp::HandleAndroidCmd(struct android_app* app, int32_t cmd) {
+ 
+ void XrApp::HandleSessionStateChanges(XrSessionState state) {
+     if (state == XR_SESSION_STATE_READY) {
+-#if defined(ANDROID)
+-        assert(Resumed);
+-#endif // defined(ANDROID)
+-        assert(SessionActive == false);
++        // Android resume and OpenXR events may be delivered independently.
++        if (SessionActive) {
++            return;
++        }
+ 
+         XrSessionBeginInfo sessionBeginInfo = {XR_TYPE_SESSION_BEGIN_INFO};
+         sessionBeginInfo.primaryViewConfigurationType = ViewportConfig.viewConfigurationType;
+@@ -205,13 +205,13 @@ void XrApp::HandleSessionStateChanges(XrSessionState state) {
+ #endif // defined(ANDROID)
+         }
+     } else if (state == XR_SESSION_STATE_STOPPING) {
+-#if defined(ANDROID)
+-        assert(Resumed == false);
+-#endif // defined(ANDROID)
+-        assert(SessionActive);
+-
+-        OXR(xrEndSession(Session));
+-        SessionActive = false;
++        // OpenXR STOPPING may precede Android's APP_CMD_PAUSE (headset sleep
++        // or system menu). The Android activity flag is not an XR lifecycle
++        // invariant; aborting here made the app disappear from the headset.
++        if (SessionActive) {
++            OXR(xrEndSession(Session));
++            SessionActive = false;
++        }
+     }
+ }
+ 
 diff --git a/Samples/XrSamples/XrBodyFaceEyeSocial/Projects/Android/AndroidManifest.xml b/Samples/XrSamples/XrBodyFaceEyeSocial/Projects/Android/AndroidManifest.xml
 index 0ab317a..31ec930 100755
 --- a/Samples/XrSamples/XrBodyFaceEyeSocial/Projects/Android/AndroidManifest.xml
@@ -33,6 +201,24 @@ index 0ab317a..31ec930 100755
        />
    <uses-permission android:name="com.oculus.permission.HAND_TRACKING" />
    <application
+diff --git a/Samples/XrSamples/XrBodyFaceEyeSocial/Projects/Android/build.gradle b/Samples/XrSamples/XrBodyFaceEyeSocial/Projects/Android/build.gradle
+index 3a07a6c..5e21594 100755
+--- a/Samples/XrSamples/XrBodyFaceEyeSocial/Projects/Android/build.gradle
++++ b/Samples/XrSamples/XrBodyFaceEyeSocial/Projects/Android/build.gradle
+@@ -96,3 +96,13 @@ dependencies {
+   // exposed to CMake
+   implementation 'org.khronos.openxr:openxr_loader_for_android:1.1.53'
+ }
++
++// The dashboard loads its font from this APK, not from a Quest system app.
++def g1FontRes = file("$buildDir/generated/g1-font-res")
++android.sourceSets.main.res.srcDirs += [g1FontRes]
++tasks.register('prepareG1FontResources', Copy) {
++    from file('../../../../SampleXrFramework/res/raw')
++    include 'efigs.fnt', 'efigs_sdf.ktx'
++    into new File(g1FontRes, 'raw')
++}
++tasks.named('preBuild').configure { dependsOn 'prepareG1FontResources' }
 diff --git a/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp b/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp
 index fd51a2d..4a7df24 100755
 --- a/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp

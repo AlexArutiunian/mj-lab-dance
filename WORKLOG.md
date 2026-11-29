@@ -269,3 +269,10 @@ not be reported as full-stack performance. Final selected test suite:
 Video: 40 s, 1280x720, 30 FPS, all 1200 frames decoded and contact sheet
 visually inspected. ffmpeg-skill CLI was unavailable with system ffprobe 4.4;
 used full OpenCV decode for verification. Video rendering used imageio's FFmpeg 7.
+
+Quest font packaging fix: the separate SDK worktree lacked the application-local
+font resources. Verified missing glyphs in device logs and blank buttons in a
+headset screenshot. Added a Gradle Copy task sourcing the SDK font and an APK
+preflight gate; 4 packaging tests pass, run.sh --check passes. Rebuilt and
+installed over USB. A second device screenshot confirms readable button labels.
+Simulation process/state was preserved and paused; no world reset performed.

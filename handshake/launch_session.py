@@ -39,6 +39,10 @@ def main():
     dependency=subprocess.run([paths[0],'-c','import pathfinding'],capture_output=True,text=True)
     if dependency.returncode:
         raise SystemExit('Нужна зависимость автопилота: /home/al/.venvs/fab-l/bin/python -m pip install -r handshake/requirements-autopilot.txt')
+    apk = ROOT / 'handshake_runs/checkpoints/20261129-quest-menu/G1Teleop.apk'
+    if apk.exists():
+        from .quest_apk import validate_dashboard_apk
+        validate_dashboard_apk(apk)
     if args.check:
         print('Файлы окружений и сцены найдены. GPU не запускалась.')
         return
@@ -62,7 +66,6 @@ def main():
         raise SystemExit('Quest не найден. Включи его, подключи USB и разреши USB debugging. Затем повтори sh run.sh.')
     # Update the native app when the local checkpoint APK changes, not each launch.
     import hashlib
-    apk = ROOT / 'handshake_runs/checkpoints/20261129-quest-menu/G1Teleop.apk'
     marker = '/data/local/tmp/g1-teleop-apk.sha256'
     result = adb('-s', serial, 'shell', 'pm', 'path', PACKAGE)
     installed = 'package:' in result.stdout

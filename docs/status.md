@@ -328,3 +328,7 @@ a gym and dance studio. The final 60 s single-world CUDA check had no falls or
 MuJoCo warnings. Standalone dual-view interactive smoke reached median 49.6 Hz
 after warm-up. Full Quest wearer validation remains pending. See
 [launch, exact scope and measurements](../handshake/LIVING_DISTRICT_RU.md).
+
+2026-11-29: fixed missing Quest menu text by bundling the SDK font at APK build
+time and checking its glyph table/texture before installation. All four APK
+packaging gates pass; device screenshot confirms labels after the update.

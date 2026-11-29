@@ -145,3 +145,8 @@ G1_WORLD_RENDER_FPS=25 G1_WORLD_FPV_FPS=25 G1_WALK_CAMERA_FPS=5 sh run.sh
 5 Гц / 25 FPS. Полная связка пока не достигает 50 Гц на этом ноутбуке;
 в CARRY и POSE нагрузка выше. Человеческая проверка управления в шлеме
 остаётся отдельным этапом, передача кадров на устройство подтверждена.
+
+Шрифт меню упаковывается в APK задачей Gradle `prepareG1FontResources` из
+`Samples/SampleXrFramework/res/raw/efigs*`. Перед установкой launcher проверяет
+таблицу символов и KTX-атлас. Нативное исправление входит в
+`handshake/native_quest_dashboard.patch`; вручную копировать шрифт не требуется.
