@@ -151,6 +151,10 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
     if navigation is not None and carry_mode:
         from .sonic_navigation import NavigationUpperBody
         nav_upper=NavigationUpperBody(navigation,np.r_[tracker.data.qpos[:7],tracker.data.qpos[tracker.body_q]])
+    autopilot=None;last_autopilot_stamp=0;last_operator_received=-np.inf
+    if getattr(args,'autopilot',False):
+        from .autopilot import Autopilot
+        autopilot=Autopilot(tracker.model,tracker.data)
     bar=None
     if getattr(args,"district",False):
         from .bar_interaction import BarPour
@@ -161,7 +165,26 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
             try:
                 while True:
                     raw=sock.recv(4096)
+                    if raw[:4] in (b'G1AG',b'G1AS') and autopilot is not None:
+                        from .autopilot_protocol import parse
+                        parsed=parse(raw,now,last_autopilot_stamp)
+                        if parsed is None:continue
+                        last_autopilot_stamp,goal=parsed
+                        autopilot.request_id=last_autopilot_stamp
+                        if goal is None:
+                            autopilot.cancel();navigation.set_command([0,0,0],now);manual_command[:]=0;manual_received=now
+                        elif tracker.fallen or tracker.data.qpos[2]<.6:
+                            autopilot.cancel('Сначала восстанови робота через RESET ROBOT')
+                        elif navigation.mode!=1:
+                            autopilot.cancel('Для автопилота включи WALK')
+                        elif carry_mode:
+                            autopilot.cancel('Для автопилота включи WALK: NORMAL')
+                        else:
+                            autopilot.request(goal,tracker.data,now,last_autopilot_stamp)
+                            manual_command[:]=0;manual_received=now;navigation.set_command([0,0,0],now)
+                        continue
                     if raw in (b'G1RP',b'G1RW') and hasattr(tracker,'reset_robot'):
+                        if autopilot is not None:autopilot.cancel('Сброс робота')
                         reset_scene_state(tracker,navigation,raw==b'G1RW',now)
                         if bar is not None and raw==b'G1RW':bar.reset()
                         paused=True;resume_pose=False;nav_exit=False;nav_blocked=None
@@ -171,6 +194,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                         continue
                     if raw[:4]==b'G1PA' and len(raw)==8:
                         requested=struct.unpack_from('<I',raw,4)[0]
+                        if requested in (0,1):last_operator_received=now
                         if requested in (0,1) and bool(requested)!=paused:
                             paused=bool(requested);head_steering.reset()
                             if not paused:
@@ -182,6 +206,8 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                         requested=struct.unpack_from('<I',raw,4)[0]
                         if requested in (0,1) and bool(requested)!=carry_mode:
                             carry_mode=bool(requested);head_steering.reset()
+                            if autopilot is not None and autopilot.active:
+                                autopilot.cancel('Переключение режима рук');navigation.set_command([0,0,0],now)
                             if navigation is not None and navigation.mode:
                                 if nav_upper is None and carry_mode:
                                     from .sonic_navigation import NavigationUpperBody
@@ -193,16 +219,23 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                     if raw[:4]==b'G1HD' and len(raw)==16:
                         yaw,pitch,enabled=struct.unpack_from('<fff',raw,4)
                         head_steering.update(yaw,enabled==1.,now,pitch)
+                        if np.isfinite([yaw,pitch,enabled]).all():last_operator_received=now
                         continue
                     if raw==b'G1HC':recenter_at=now+.8;continue
                     if paused and raw[:4] in (b'G1NV',b'G1NM',b'G1RS'):continue
                     if raw[:4]==b'G1NV' and len(raw)==16 and navigation is not None:
                         values=struct.unpack_from('<fff',raw,4)
+                        if autopilot is not None and autopilot.active:
+                            if not np.isfinite(values).all():continue
+                            if np.max(np.abs(values))>.08:autopilot.cancel('Ручное управление стиком')
+                            else:continue
                         if navigation.set_command(values,now):
                             manual_command[:]=navigation.command;manual_received=now
                         continue
                     if raw[:4]==b'G1NM' and len(raw)==8 and navigation is not None:
                         requested=struct.unpack_from('<I',raw,4)[0]
+                        if autopilot is not None and autopilot.active and requested!=1:
+                            autopilot.cancel('Смена режима движения');navigation.set_command([0,0,0],now)
                         if requested in (1,2):
                             if navigation.mode==0:
                                 tilt=Rotation.from_quat(tracker.data.qpos[[4,5,6,3]]).as_euler('xyz')[:2]
@@ -219,6 +252,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                             if navigation.mode:nav_exit=True
                         continue
                     if raw==b'G1RS':
+                        if autopilot is not None:autopilot.cancel('Сброс робота')
                         if navigation is not None and navigation.mode:
                             yaw=Rotation.from_quat(tracker.data.qpos[[4,5,6,3]]).as_euler('xyz')[2]
                             home=np.r_[tracker.data.qpos[:2],.78,Rotation.from_euler('z',yaw).as_quat()[[3,0,1,2]],tracker.default]
@@ -243,14 +277,23 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                 if recenter_at is not None and now>=recenter_at:
                     head_steering.recenter(robot_yaw);recenter_at=None
                 head_view=head_steering.view(robot_yaw,now,carry_mode,manual_command[2] if now-manual_received<.3 else 0.,follow_body=bool(navigation is not None and navigation.mode))
+                if autopilot is not None and paused:autopilot.command(tracker.data,robot_yaw,navigation.heading,now,paused=True)
                 if paused:
                     status='PAUSED BY USER'
                 elif navigation is not None and navigation.mode:
-                    if tracker.fallen:status='FALL: PRESS RESET'
+                    if tracker.fallen:
+                        status='FALL: PRESS RESET'
+                        if autopilot is not None and autopilot.active:autopilot.cancel('Робот упал')
                     else:
                         if nav_exit:navigation.set_command([0,0,0],now)
                         current=np.r_[tracker.data.qpos[:7],tracker.data.qpos[tracker.body_q]]
-                        if not nav_exit and now-manual_received<.3:
+                        auto_running=autopilot is not None and autopilot.active
+                        if auto_running:
+                            if nav_upper is not None:
+                                autopilot.poll(now);autopilot.message='Жду возврата рук в обычную походку';auto_command=np.zeros(3)
+                            else:auto_command=autopilot.command(tracker.data,robot_yaw,navigation.heading,now,operator_present=now-last_operator_received<1.)
+                            navigation.set_command(auto_command,now)
+                        elif not nav_exit and now-manual_received<.3:
                             yaw=Rotation.from_quat(tracker.data.qpos[[4,5,6,3]]).as_euler('xyz')[2]
                             navigation.set_command(head_steering.command(manual_command,yaw,now,carry_mode),manual_received)
                         navigation.tick(current,tracker.data.time,now,tracker.dt)
@@ -300,6 +343,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
             if now-last_report>=1:
                 hz=(tracker.frames-last_frames)/(now-last_report)
                 state=dict(timestamp=now,backend=args.backend,state=status,frames=tracker.frames,fallen=tracker.fallen,
+                    autopilot=autopilot.status() if autopilot else dict(enabled=False),operator_age_s=float(now-last_operator_received) if np.isfinite(last_operator_received) else None,
                     mode=mode,paused=paused,carry_mode=carry_mode,head_view=head_view,policy_device=getattr(tracker,'device','cpu'),navigation_mode=navigation.mode if navigation else 0,
                     planner_ms=navigation.planner.last_ms if navigation else None,
                     planner_calls=navigation.calls if navigation else 0,
@@ -318,6 +362,8 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
     except BaseException as error:
         with lock:snapshot['error']=repr(error)
         stop.set();raise
+    finally:
+        if autopilot is not None:autopilot.close()
 
 
 def main():
@@ -328,6 +374,7 @@ def main():
     p.add_argument('--backend',choices=['protomotions','twist2','sonic'],default='sonic')
     p.add_argument('--scene',type=Path,help='MolmoSpaces house MJCF; optional isolated world')
     p.add_argument('--second-house',action='store_true')
+    p.add_argument('--autopilot',action='store_true',help='A* goals and pure-pursuit commands; flat ground, WALK NORMAL')
     p.add_argument('--district',action='store_true',help='Expanded sourced district; requires district_assets cache')
     p.add_argument('--physics-dt',type=float,default=.001)
     p.add_argument('--start-paused',action='store_true')
@@ -344,6 +391,8 @@ def main():
     p.add_argument('--status-file',default='/tmp/g1_physics_live.json')
     p.add_argument('--policy-device',choices=['cpu','cuda'],default='cpu')
     args=p.parse_args()
+    if args.autopilot and (args.backend!='sonic' or not args.scene or not args.navigation):
+        raise ValueError('Autopilot requires SONIC navigation and a scene')
     if args.backend=='twist2':
         from .twist_tracker import TwistTracker
         tracker=TwistTracker()
@@ -404,6 +453,10 @@ def main():
                     continue
                 if command[0]==8:
                     sock.sendto(struct.pack('<4sfff',b'G1HD',*command[1:]),('127.0.0.1',args.port));continue
+                if command[0] in (11,12):
+                    from .autopilot_protocol import goal_packet,stop_packet
+                    packet=goal_packet(command[1],command[2]) if command[0]==11 else stop_packet()
+                    sock.sendto(packet,('127.0.0.1',args.port));continue
                 if command[0]==10:
                     if command[1] in (0.,1.):
                         sock.sendto(b'G1RW' if command[1]==1 else b'G1RP',('127.0.0.1',args.port))

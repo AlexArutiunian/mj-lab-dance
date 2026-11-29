@@ -31,6 +31,9 @@ def main():
     missing = [p for p in paths if not Path(p).exists()]
     if missing:
         raise SystemExit('Не найдены зависимости. Для расширенного мира: bash handshake/prepare_district.sh\n' + '\n'.join(missing))
+    dependency=subprocess.run([paths[0],'-c','import pathfinding'],capture_output=True,text=True)
+    if dependency.returncode:
+        raise SystemExit('Нужна зависимость автопилота: /home/al/.venvs/fab-l/bin/python -m pip install -r handshake/requirements-autopilot.txt')
     if args.check:
         print('Файлы окружений и сцены найдены. GPU не запускалась.')
         return
@@ -85,7 +88,7 @@ def main():
         ('capture', ['bash', 'handshake/run_fab_l.sh'], env),
         ('quest-main', ['bash', 'handshake/run_quest_wifi.sh', args.host], env),
         ('quest-fpv', ['bash', 'handshake/run_quest_fpv.sh', args.host], env),
-        ('map', [paths[3], '-u', '-m', 'handshake.map_server', '--quest-feed'] + (['--small'] if os.environ.get('G1_WORLD')=='small' else []), env),
+        ('map', [paths[3], '-u', '-m', 'handshake.map_server', '--quest-feed', '--quest-host',args.host,'--metadata-only'] + (['--small'] if os.environ.get('G1_WORLD')=='small' else []), env),
         ('quest-map', ['bash', 'handshake/run_quest_map.sh', args.host], env),
     ]
     children = []

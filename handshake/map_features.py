@@ -29,7 +29,7 @@ def build_features(scene_root=Path.home()/'.cache/g1-world/assets/scenes/proctho
             polygon=[[5+p['z'],y-p['x']] for p in room['floorPolygon']];all_points+=polygon
             features.append(feature('Polygon',[polygon+[polygon[0]]],kind='room',house=number,name=room_titles.get(room.get('roomType'),room.get('roomType','Комната'))))
         center=[sum(p[k] for p in all_points)/len(all_points) for k in [0,1]]
-        count=len(source['rooms']);point(*center,kind='poi',id=prefix,name=f'Дом {number}',detail=f'{count} комн.',category='home')
+        count=len(source['rooms']);point(*center,kind='poi',id=prefix,name=f'Дом {number}',house=number,detail=f'{count} комн.',category='home')
         # Exterior door position is the source body pose transformed by the exact placement.
         import xml.etree.ElementTree as ET
         meta=json.loads((scene_root/f'train_{index}_metadata.json').read_text())
@@ -39,7 +39,7 @@ def build_features(scene_root=Path.home()/'.cache/g1-world/assets/scenes/proctho
             body=xml.find(f'worldbody/body[@name="{name}"]')
             if body is None:continue
             pos=list(map(float,body.get('pos','0 0 0').split()))
-            point(5+pos[1],y-pos[0],kind='door',name='Дверь')
+            point(5+pos[1],y-pos[0],kind='door',name='Дверь',house=number)
     if district:
         for key,zone in VENUES.items():
             x,y=zone['center'];hx,hy=zone['half']
