@@ -1,0 +1,100 @@
+diff --git a/Samples/SampleXrFramework/Src/Input/TinyUI.cpp b/Samples/SampleXrFramework/Src/Input/TinyUI.cpp
+index 9864ec4..56e8786 100755
+--- a/Samples/SampleXrFramework/Src/Input/TinyUI.cpp
++++ b/Samples/SampleXrFramework/Src/Input/TinyUI.cpp
+@@ -177,6 +177,9 @@ bool TinyUI::Init(
+     }
+     std::string fontName;
+     GetLocale().GetLocalizedString("@string/font_name", "efigs.fnt", fontName);
++    // Bundle and load our own font. The old apk://font host refers to the
++    // system activities APK, which no longer provides it on this Quest OS.
++    fontName = "apk:///res/raw/efigs.fnt";
+ 
+     GuiSys = OvrGuiSys::Create(context);
+     if (nullptr == GuiSys) {
+@@ -195,8 +198,13 @@ bool TinyUI::Init(
+ }
+ 
+ void TinyUI::Shutdown() {
++    // Both SessionEnd and AppShutdown may release the UI on Android exit.
++    if (GuiSys == nullptr) {
++        return;
++    }
+     GuiSys->GetDebugLines().Shutdown();
+     OvrGuiSys::Destroy(GuiSys);
++    GuiSys = nullptr;
+ }
+ 
+ void TinyUI::AddHitTestRay(const OVR::Posef& ray, bool isClicking, int deviceNum) {
+@@ -218,6 +226,18 @@ OVR::Posef TinyUI::GetWorldPose(OVRFW::VRMenuObject* obj) {
+     return p;
+ }
+ 
++void TinyUI::SetWorldPose(OVRFW::VRMenuObject* obj,const OVR::Posef& pose) {
++    auto it=Menus.find(obj);
++    if(it!=Menus.end())it->second->SetMenuPose(pose);
++}
++
++bool TinyUI::ActivateButton(OVRFW::VRMenuObject* obj) {
++    auto it=ButtonHandlers.find(obj);
++    if(it==ButtonHandlers.end())return false;
++    ALOG("G1UI gaze button=%s",obj->GetText().c_str());
++    it->second();return true;
++}
++
+ void TinyUI::Update(const OVRFW::ovrApplFrameIn& in) {
+     /// Hit test
+ 
+@@ -255,24 +275,23 @@ void TinyUI::Update(const OVRFW::ovrApplFrameIn& in) {
+                         device.hitObject->SetSurfaceColor(0, HoverColor);
+                     }
+                     pointerEnd = targetEnd;
+-                    if (device.clicked) {
+-                        // debounce
+-                        for (auto& prevFrameDevice : PreviousFrameDevices) {
+-                            if (device.deviceNum == prevFrameDevice.deviceNum &&
+-                                device.hitObject == prevFrameDevice.hitObject) {
+-                                if (prevFrameDevice.clicked == false) {
+-                                    // click highlight
+-                                    if (UpdateColors) {
+-                                        device.hitObject->SetSurfaceColor(0, HighlightColor);
+-                                    }
+-                                    // run event handler
+-                                    it->second();
+-                                    hitHandled = true;
+-                                }
+-                                break;
+-                            }
++                    // Detect the press edge by device, independent of which
++                    // target the ray hit in the previous frame. Pinching can
++                    // move the aim ray, so requiring the same previous target
++                    // silently loses otherwise valid button presses.
++                    bool wasPressed = true; // newly acquired hands must release first
++                    for (const auto& previous : PreviousFrameDevices) {
++                        if (previous.deviceNum == device.deviceNum) {
++                            wasPressed = previous.clicked;
++                            break;
+                         }
+                     }
++                    if (device.clicked && !wasPressed && !hitHandled) {
++                        if (UpdateColors) device.hitObject->SetSurfaceColor(0, HighlightColor);
++                        ALOG("G1UI click device=%d button=%s",device.deviceNum,device.hitObject->GetText().c_str());
++                        it->second();
++                        hitHandled = true;
++                    }
+                 }
+             }
+         }
+diff --git a/Samples/SampleXrFramework/Src/Input/TinyUI.h b/Samples/SampleXrFramework/Src/Input/TinyUI.h
+index 67ee72e..19bf959 100755
+--- a/Samples/SampleXrFramework/Src/Input/TinyUI.h
++++ b/Samples/SampleXrFramework/Src/Input/TinyUI.h
+@@ -111,6 +111,8 @@ class TinyUI {
+     void AddHitTestRay(const OVR::Posef& ray, bool isClicking, int deviceNum = 0);
+ 
+     OVR::Posef GetWorldPose(OVRFW::VRMenuObject* obj);
++    void SetWorldPose(OVRFW::VRMenuObject* obj,const OVR::Posef& pose);
++    bool ActivateButton(OVRFW::VRMenuObject* obj);
+ 
+     /// ui toggle
+     void ShowAll();

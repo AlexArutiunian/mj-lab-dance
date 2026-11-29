@@ -1,0 +1,79 @@
+import numpy as np
+import pytest
+from .physical_live import ReferenceBuffer,ReferenceClock
+
+
+def pose():
+    q=np.zeros(36);q[3]=1;return q
+
+
+def test_live_reference_uses_real_timestamps_and_no_extrapolation():
+    b=ReferenceBuffer();a=pose();z=pose();z[7]=1
+    assert b.add(10,a) and b.add(10.5,z)
+    q,v=b.at(10.25)
+    assert q[7]==pytest.approx(.5) and v[0]==pytest.approx(2)
+    assert b.at(10)[0][7]==pytest.approx(0)
+    assert b.at(10.5)[0][7]==pytest.approx(1)
+    with pytest.raises(ValueError):b.at(10.51)
+    with pytest.raises(ValueError):b.at(9.99)
+
+
+def test_quaternion_sign_does_not_create_a_rotation_jump():
+    b=ReferenceBuffer();a=pose();z=pose();z[3]=-1
+    b.add(0,a);b.add(1,z)
+    q,_=b.at(.5)
+    assert abs(q[3])==pytest.approx(1)
+    assert np.linalg.norm(q[4:7])<1e-8
+
+
+def test_invalid_and_out_of_order_reference_cannot_poison_buffer():
+    b=ReferenceBuffer();assert b.add(1,pose())
+    assert not b.add(1,pose()) and not b.add(.5,pose())
+    q=pose();q[7]=np.nan;assert not b.add(2,q)
+    q=pose();q[3]=0;assert not b.add(2,q)
+    assert len(b.samples)==1
+
+
+def test_clock_extends_delay_without_losing_future_or_stopping_selection():
+    clock=ReferenceClock(.25,.02,.18)
+    first=clock.choose(10,9,9.85)
+    assert 10-first==pytest.approx(.33,abs=2e-6)
+    assert first+.18<9.85
+    # Another physics tick can run even though a new camera frame is not here.
+    second=clock.choose(10.02,9,9.85)
+    assert second==first
+
+
+def test_clock_changes_delay_without_backwards_time_or_large_forward_jump():
+    clock=ReferenceClock(.30,.02,.18)
+    first=clock.choose(10,9,10)
+    assert clock.set_delay(.25)
+    second=clock.choose(10.02,9,10.02)
+    assert first<=second<=first+.022+1e-9
+    assert clock.set_delay(.5)
+    assert clock.choose(10.04,9,10.04)>=second
+
+
+def test_clock_requires_a_complete_real_future_window():
+    clock=ReferenceClock(.25,.02,.18)
+    assert clock.choose(10,9.9,10) is None
+    assert not clock.set_delay(.18)
+    assert not clock.set_delay(float('nan'))
+    assert not clock.set_delay(2)
+
+
+def test_clock_does_not_stop_at_every_camera_frame():
+    clock=ReferenceClock(.25,.02,.18,reserve_ticks=2);previous=None;holds=0;delays=[]
+    for deadline in np.arange(1,21,.02):
+        stamps=np.arange(0,deadline,.095)
+        arrived=stamps+.15+.02*np.sin(3*stamps)<=deadline
+        newest=stamps[arrived][-1]
+        selected=clock.choose(float(deadline),0,float(newest))
+        assert selected is not None and selected+.18<newest
+        if previous is not None:
+            assert selected>=previous
+            holds+=int(selected-previous<1e-5)
+        previous=selected;delays.append(deadline-selected)
+    # Includes buffer warm-up. No extrapolation or dropped physics ticks.
+    assert holds<10
+    assert max(delays)<.5

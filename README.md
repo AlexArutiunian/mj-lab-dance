@@ -1,5 +1,17 @@
 # WearBench-G1
 
+Two furnished houses, physical doors and Quest FPV: [setup and measured limits](handshake/WORLD_RU.md).
+
+Quest walking/running and dynamic Inspire hands: [controls, USB startup and measurements](handshake/NAVIGATION_RU.md).
+
+Squat retargeting fixes: [floor alignment, sole support and IK continuity](handshake/SQUAT_FIX_RU.md).
+
+Live jitter audit and front camera defaults: [measurements and limitations](handshake/JITTER_REVIEW_RU.md).
+
+G1 handshake branch: [Quest + D415 arm retargeting with sorter IK](handshake/SORTER_IK_RU.md).
+Full-body preview: [camera legs, 3-DOF waist and Inspire hands](handshake/FULL_BODY_RU.md).
+Recorded-motion comparison: [two-session retargeting audit](handshake/RETARGET_REVIEW_RU.md).
+
 Research prototype for simulation-based joint wear and functional lifetime analysis of a Unitree G1 executing a repeated dance.
 
 The repository combines:
@@ -182,4 +194,20 @@ with the same seed. A failed healthy control invalidates the pair.
 
 ## Scientific scope
 
+Quest/D415 pose backend installation and measured latency: [FAB-L notes](handshake/FAB_L_RU.md).
+
+Physics-based tracking of teleoperation references: [assessment](handshake/PHYSICAL_TRACKING_RU.md).
+
+Live Quest dashboard with a general physical tracker: [local launch](handshake/LIVE_PHYSICS_RU.md).
+
+SONIC, TWIST2 and ProtoMotions controller checks: [results and runtime](handshake/CONTROLLER_COMPARISON_RU.md).
+
+Adaptive live reference timing and hot delay changes: [measured behaviour](handshake/ADAPTIVE_DELAY_RU.md).
+
 The current `alpha` is an intentionally accelerated and uncalibrated coefficient. Current repetition counts are integration stress-test coordinates, not predictions of physical G1 lifetime. See [docs/math_model.md](docs/math_model.md) and [docs/experiment_protocol.md](docs/experiment_protocol.md).
+
+2026-11-28 IK recovery: fixed conflicting GMR arm bounds versus sorter/physical G1 Rev1 bounds in body-only mode, and removed rejected-frame early exits that skipped Quest commands/rendering. Actual failed frame (shoulder1.1563rad versus legacy upper1.149rad) solved three times after correction. Regression test reproduces old infeasibility. Physical world was not restarted. See handshake/WORLD_RU.md, IK TARGET REJECTED section.
+
+2026-11-28 Quest interaction update: normal SONIC planner gait restored as default; explicit CARRY toggle blends upper-body references over0.8s. Added whole-simulation PAUSE/RESUME, HMD yaw/pitch FPV and optional head-heading steering while translating in CARRY. UI: overview above a larger central1280x720 FPV, side columns of controls. Fresh launches start paused. Actual MuJoCo pause preserved qpos/qvel/ctrl/time exactly; 19 focused tests pass. Two-house CPU mode-switch/pause probe:362 control steps,7.24 simulated seconds,0falls/0warnings. Wi-Fi APK install verified; headset visual acceptance pending wearer. Details: handshake/WORLD_RU.md.
+
+2026-11-28 pinch input follow-up: updated TinyUI device press-edge dispatch independently of previous target; distinct controller IDs; noninteractive video panels excluded from ray tests; rectangular button hit bounds and visible hover; hand pinch hysteresis plus G1Input/G1Pinch/click diagnostics. APK built and installed over Wi-Fi. Physical scene remains paused and was not restarted. Wearer has not tried the update yet; actual pinch acceptance pending. SDK diff saved in patches/quest_tinyui_pinch.patch.

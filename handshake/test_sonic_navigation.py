@@ -1,0 +1,64 @@
+import numpy as np
+import pytest
+from scipy.spatial.transform import Rotation
+from .sonic_navigation import Plan,Navigation,PoseTransition
+from .physical_live import ReferenceBuffer
+
+
+def pose():
+    q=np.zeros(36);q[2]=.78;q[3]=1;return q
+
+
+class FakePlanner:
+    last_ms=0
+    def generate(self,context,*args):return np.tile(context[-1],(44,1))
+
+
+def test_plan_quaternions_and_joint_velocity_are_time_consistent():
+    q=np.tile(pose(),(5,1));q[:,7]=np.arange(5)*.1;q[2,3]=-1
+    plan=Plan(3,q);a,v=plan.at(3.05)
+    assert a[7]==pytest.approx(.15) and v[0]==pytest.approx(3)
+    assert abs(a[3])==pytest.approx(1)
+    np.testing.assert_allclose(plan.at(4)[1],0)
+
+
+def test_stale_controller_input_ramps_to_stop():
+    n=Navigation(FakePlanner(),asynchronous=False);n.mode=1;n.enter(pose(),0)
+    n.set_command([4,4,4],0)
+    assert np.linalg.norm(n.command[:2])==pytest.approx(.8)
+    assert n.command[2]==pytest.approx(1)
+    for t in np.arange(0,3,.02):n.tick(pose(),float(t),float(t),.02)
+    np.testing.assert_allclose(n.velocity,0,atol=1e-10)
+    assert not n.set_command([np.nan,0,0],3)
+
+
+def test_pose_transition_preserves_world_location_heading_and_joint_derivative():
+    b=ReferenceBuffer();source=pose();source[7]=.4
+    b.add(10,source);b.add(12,source)
+    current=pose();current[:2]=[5,3]
+    current[3:7]=Rotation.from_euler('z',1).as_quat()[[3,0,1,2]]
+    transition=PoseTransition(b,current,10)
+    np.testing.assert_allclose(transition.at(10)[0],current)
+    final,_=transition.at(11.2)
+    np.testing.assert_allclose(final[:2],current[:2])
+    np.testing.assert_allclose(final[3:7],current[3:7],atol=1e-10)
+    assert final[7]==pytest.approx(.4)
+    eps=1e-5
+    numerical=(transition.at(10.5+eps)[0][7]-transition.at(10.5-eps)[0][7])/(2*eps)
+    assert transition.at(10.5)[1][0]==pytest.approx(numerical,abs=1e-8)
+
+
+def test_live_upper_reference_preserves_planned_legs_and_holds_last_valid_pose():
+    from .sonic_navigation import NavigationUpperBody
+    planner=Navigation(FakePlanner(),asynchronous=False);planner.enter(pose(),0)
+    wrapped=NavigationUpperBody(planner,pose())
+    target=pose();target[19:]=1
+    assert wrapped.update(target,.02)
+    actual,velocity=wrapped.at(.1);planned,planned_velocity=planner.at(.1)
+    np.testing.assert_array_equal(actual[:19],planned[:19])
+    np.testing.assert_array_equal(velocity[:12],planned_velocity[:12])
+    assert np.max(abs(actual[19:]))<=.03+1e-10
+    np.testing.assert_array_equal(wrapped.at(1.)[0][19:],actual[19:])
+    invalid=target.copy();invalid[20]=np.nan
+    assert not wrapped.update(invalid,.02)
+    np.testing.assert_array_equal(wrapped.at(2.)[0][19:],actual[19:])

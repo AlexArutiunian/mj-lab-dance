@@ -43,3 +43,182 @@
 - Added realtime native viewing with health/torque-scale overlay and per-joint
   torque capability controls. Right-knee scales 1.0, 0.8 and 0.5 completed;
   scale 0.3 produced a held floor-level fall at 3.74 s.
+
+## 2026-11-28: sorter arm IK for Quest + D415
+
+Added an adapter to the existing xr_teleoperate G1_29_ArmIK without changing
+its source. Corrected inverse camera extrinsics, mapped human limb directions
+to G1 lengths, and derived wrist axes from tracked fingers. Legs/base stay
+fixed in this kinematic mode. Added recorded replay, RGB/front/side rendering,
+live localhost transport and native Quest frame publication. Two coordinate
+regressions pass; isolated UDP smoke returned 30/30 finite commands with median
+7.74 ms and p95 14.99 ms. The 121-frame recorded interval passes joint limits;
+metrics, input paths and IK hash are stored locally. A 7.93 s, 30 FPS comparison
+video was rendered and visually inspected. Live human movements remain
+unverified because the connected headset was not sending active tracking.
+Reproduction and limitations: handshake/SORTER_IK_RU.md. No change to the dance
+pipeline; recordings and generated media remain local.
+
+## 2026-11-28: full-body follow-up
+
+Preserved the running arm-only capture and Quest video. Added a separate
+full-body path: torso-relative sorter arm IK, camera legs and 3-DOF waist
+through GMR, stock Inspire five-finger URDFs and the sorter's DexPilot solvers.
+Added same-frame yaw/translation alignment for a recentered Quest space;
+the regression keeps forward reaches unchanged under a 69-degree recenter.
+Independent 0.2 rad waist commands reproduce all three axes within 1e-5 rad.
+The 121-frame local composition is finite and respects all joint ranges.
+Inspected source/front/side comparisons and rendered a 7.93 s 30 FPS video.
+Isolated full-path transport test returned 30/30 finite upper-body commands
+and a 1280x720 MuJoCo frame; upper solver median/p95 was 32.01/43.35 ms.
+Live human validation and dynamic balance/contact validation remain pending.
+Depth is used for calibration/recording, not fused into the leg pose network.
+Details and commands: handshake/FULL_BODY_RU.md.
+
+## 2026-11-28: Quest capture dashboard
+
+Added the live D415/skeleton preview alongside two independent orbit cameras
+in the existing 1280x720 Quest video stream. Added native record start/stop,
+per-view rotation, zoom and reset buttons. Input uses OpenXR hand tracking aim
+and index pinch; controllers and thumbsticks remain supported. Built and
+installed the updated APK, confirmed two hand trackers and video receipts.
+An isolated short recording command test saved 17 frames locally; status
+acknowledges actual capture and completed saving. A view-1 orbit command
+changed view 1 while view 2 stayed unchanged; reset restored both cameras.
+Six coordinate/control/synchronization tests pass. Native pinch still needs
+the operator's physical check. Updated run was restarted with clean shared
+memory readers and the existing video reconnect loop.
+
+Follow-up: fixed crashes from Android/OpenXR lifecycle assertion ordering and
+double TinyUI shutdown; renamed the installed app G1 Teleop. Corrected the VR
+control layout using TinyUI's actual 500 texels/metre. Video and all nine
+buttons have disjoint rectangles; controls are also 4 cm in front of video.
+Removed SDK debug skeleton/axes from the dashboard render. APK rebuilt,
+installed and explicitly launched. In-headset visual stability still needs
+operator confirmation; numeric non-overlap does not establish that result.
+
+Font follow-up: logcat showed zero loaded glyphs: the old apk://font host
+pointed at a system APK without efigs.fnt. Bundled the SDK font/atlas in the
+application res/raw and loaded apk:///res/raw/efigs.fnt explicitly. Rebuilt,
+installed and reopened G1 Teleop; logcat confirms font and atlas load success.
+Upper-body tracking was not disabled: paired camera/Quest samples and solver
+updates were observed; only the SDK debug skeleton rendering had been removed.
+
+## 2026-11-28: two-recording retargeting comparison
+
+Audited the 57.01 s and 19.87 s local recordings (961 + 335 paired frames).
+Added an opt-in stabilized candidate and a full-body workspace to the existing
+sorter IK. Added lifted-foot orientation with a kinematic support blend and
+safe recovery from upstream IK failure. Removed DexPilot bound relaxation.
+Both candidate trajectories are finite and respect joint ranges. Fluctuation
+proxy decreases 19–33% for arms and 30–46% for legs. Left upper-arm/torso
+penetration frames decrease from 73 to 7 and 297 to 17; remaining penetration
+depths reach 3.4/2.8 mm, so geometric interaction is not considered solved.
+Ten regression tests pass. Rendered the same source intervals and viewpoints
+for current/proposed comparison; the live process remains unchanged.
+Systematic torso orientation bias and dynamic balance are not resolved here.
+Methods, limitations and commands: handshake/RETARGET_REVIEW_RU.md.
+
+After the operator requested activation, restarted only sorter IK and the body
+viewer with stabilization/fullbody-workspace/lifted-foot flags. Kept the D415
+capture and recorder running; video reconnect uses the new shared memory.
+Both replacement processes initialized. Quest was absent from ADB and not
+providing paired tracking at the activation check; live human validation remains
+pending until its stream returns.
+2026-11-28: Inspected operator live telemetry rather than zero-lag replay.
+Found fixed 300 ms buffering skipped most physical steps for late references
+(median age ~150 ms, p95 ~194 ms, median physics ~11 Hz). Added ReferenceClock
+with 250 ms target minimum and availability-driven extension, monotonic motion
+time, gradual catch-up and continued physical control on held buffered targets.
+Added per-tick input-age/effective-delay telemetry and hot delay setter with ack.
+Nine tests pass. A delayed real-time UDP replay (150 +/-20 ms) ran ~50 Hz after
+warmup without fall, actual reference lag ~335..368 ms (early transient 415 ms).
+Caught and fixed a NumPy integer telemetry serialization error in the first test.
+Restarted physical worker/dashboard only; capture and saved files stayed intact.
+Quest is currently absent from USB and unreachable at its Wi-Fi address, so
+new operator validation remains pending. See handshake/ADAPTIVE_DELAY_RU.md.
+
+2026-11-28: Investigated SONIC and TWIST2 using official repositories/model cards.
+Downloaded only SONIC Low Latency ONNX encoder/decoder/config/license, recorded
+hashes. Implemented experimental simulation hosts; SONIC's first generic-XML
+host failed neutral hold, then corrected to training Rev1.0 model and armature.
+Neutral holds pass. Compared full equal reference intervals at pre-step timestamps.
+SONIC MAE 0.1037/0.1393 rad vs Proto 0.1633/0.2274; both 0/2 falls. SONIC
+final drift 0.088/3.487 m remains a material limitation. TWIST2 fell on both;
+did not promote it to the live view. Enabled SONIC as default live backend.
+Separated physics ownership from renderer snapshots, verified ~50 Hz control
+in a 6 s UDP recording test. Added readable checker floor, gradient sky and
+non-colliding origin markers. Scene regression and existing buffer/control
+tests: 6 passed. Optimized native Quest JPEG using ARM NEON and O3 for stb;
+rebuilt/installed APK, observed 29.1..29.5 FPS ACKs at unchanged 1280x720,
+quality 72. NEON alone in debug was slower and was replaced by optimized build.
+Operator live validation of SONIC is still pending; 300 ms reference delay remains.
+
+2026-11-28: Implemented general-policy live physics in the Quest dashboard.
+Added buffered G1 pose transport, name-based joint mapping, finite/monotonic
+checks, SLERP and no extrapolation; retained native recording and camera controls.
+Kept physical dynamics separate from geometric preview. General ONNX weights
+unchanged; no single-clip checkpoint is used. Stopped only the owned server
+single-clip experiment process tree after the operator clarified the goal.
+Started FAB capture, sorter IK, live physics, dashboard and Quest sender.
+Five tests pass; direct 50-step smoke and 6 s recorded transport test passed,
+283 physical steps, median ONNX 2.02 ms. Quest acknowledged video at 18..21 FPS.
+At check time no active paired Quest tracking; human live validation pending.
+Known general-tracker drift is not fixed by the display integration.
+
+2026-11-28: Fixed FAB fast-export compatibility using ORT BASIC folding,
+shape inference, static sequence lowering and upstream scatter-add lowering.
+Built TensorRT BF16 engine in 109 s; 40-frame run measured 24.41 FPS (40.97 ms)
+with all frames detected. Matched 20 frames against compiled Torch: mean XYZ
+component difference 2.50 mm, max 15.19 mm. Preserved patch and preparation tool.
+Ran general G1 tracker in actual MuJoCo physics on two recorded clips. No
+sustained fall, but record1 drifted 2.59 m in 8 s; this is not accepted as
+high-quality tracking. Saved measured rollouts, metrics and comparison video.
+Uploaded only the local reference CSV and launcher to the authorized 5090
+server under /mnt/data, and launched conversion/smoke/5k PPO sequence on GPU1.
+Fixed server launcher GPU-list CLI syntax and default wandb login dependency;
+logging is local TensorBoard with WANDB_MODE=disabled. Two-iteration smoke
+passed and main training was observed at 8/5000, GPU1 975 MiB / 41 C.
+No trained-policy success claimed. Live capture is stopped at the operator's request.
+
+2026-11-28: Audited the recorded-reference contract for physical tracking.
+Measured timestamps/root ranges on both candidate recordings and inspected
+local BeyondMimic command/action interfaces. Reviewed the official ProtoMotions
+G1 tracker, ONNX metadata and MuJoCo runner. Documented conversion needs,
+160 ms future-context caveat and hand-model mismatch. No general-tracker
+rollout or new physical-policy training claimed; see PHYSICAL_TRACKING_RU.md.
+
+2026-11-28: Installed isolated FAB-L environment and verified downloaded weights.
+Public SAM3D config copy matches the original repository's public Git blob ID.
+Recorded-frame eager and compiled runs detected every sampled frame (8 and 20),
+with median 3.49 and 8.65 FPS. Installed pinned TensorRT engine dependencies and
+started batch-one BF16 engine export/build. No claim of live 30 FPS; SMPL fit is
+disabled. Added FAB capture adapter and launcher; syntax checks pass, live
+adapter has not yet been activated. See handshake/FAB_L_RU.md.
+
+2026-11-28: Quest front camera defaults verified visually; 720p sender ACK ~29 FPS. Jitter review rejected PCHIP, spline and causal-filter candidates because physical acceleration did not consistently improve. Reserve clock remains opt-in after mixed two-clip results. 10 focused tests pass. Live jitter remains unresolved; see handshake/JITTER_REVIEW_RU.md.
+
+2026-11-28: Squat replay (504 frames) exposed duplicate ankle-height override: foot geometry reached -49.7mm below floor. Removed override, preserved GMR geometry grounding, retained raised-heel orientation, fed real sorter arms to collision IK, and added previous-pose prior cost20. Largest left-hip frame jump 30.68 ->14.84deg; knee flexion retained. 17 focused tests pass. Geometric validation only; see handshake/SQUAT_FIX_RU.md.
+Squat physics follow-up: complete 33.7s SONIC replay, old and fixed reference, 1686 steps each, 0 falls in both. Joint MAE vs each own reference 0.13777 ->0.11616rad; not an independent human-motion accuracy measurement. Local provenance/hashes and trajectories saved under handshake_runs/squat_review. Quest delivery recovered ~29FPS after restoring performance profile.
+
+2026-11-28: Added neural SONIC joystick navigation (POSE/WALK/RUN), asynchronous 5Hz planner, continuous 50Hz body controller, velocity timeout/ramping and pose return alignment. Added dynamic 24-DOF Inspire hands with named 29-DOF body maps; physical hand payload +0.3836kg. USB video/controls/tracking via ADB forward/reverse, reconnecting shared-memory readers, IK frame rejection/rollback. Quest APK built and installed. 19 pytest +5 GMR tests pass; 20s walk, 20s fast run up to1.6m/s, 24s async CUDA transition test had zero falls/warnings. 1192 ticks/24s in async CUDA test; USB ACK ~29.5FPS. See handshake/NAVIGATION_RU.md for limits and local receipts.
+
+2026-11-28 live acceptance correction: operator reports Quest frozen. Decoded JPEG ACK alone was insufficient. Added G1ST texture-upload/XR-tick telemetry, VIDEO LIVE clock, conditional texture rebinding; APK rebuilt/installed. Measured decoded ~29.5FPS while XR ticks=0 and uploaded sequence=0; Android focus belongs to Guardian/SensorLock. Live acceptance pending wearer/system dialog, no claim of resolved display freeze. Three focused USB/restart tests pass. Physical monitor reported dark; xrandr showed active HDMI at1920x1080/60 with normal framebuffer; signal refresh did not resolve it. User asked to leave monitor and resume Quest; no further display changes.
+
+Quest follow-up: operator clarified they had exited the application and could not find it in the menu. G1 Teleop is enabled and has a launcher activity; it belongs to Library/Unknown Sources. Relaunched via ADB. Now decoded297/uploaded296, texture age27ms, XR ticks815: rendering is active. Earlier Guardian/SensorLock diagnosis did not establish a fault; zero XR after leaving the app was expected.
+
+2026-11-28 reboot restart: restored capture/sorter/physics/dashboard/USB bridge. Fixed USB launcher boot race: ADB can appear before Android input service; now waits for sys.boot_completed. After launch measured sent439/uploaded438, XR ticks1615, texture age27ms, ~29FPS. bash syntax check passes.
+
+2026-11-28 hands-only correction: operator has no controllers and reported a controller requirement. Changed handtracking feature to required=true (Hands Only per Meta docs), verified merged APK manifest, built/installed/launched. Added pinch-held directional UI pads with release/lost-ray zero command; POSE remains default. No physical-display changes. Interactive wearer confirmation remains pending; do not infer success solely from JPEG or XR counters.
+
+2026-11-28 operator acceptance: user clarified there was no actual controller-required prompt (only a guess), then reported the current Quest application working. Do not claim a proven controller/manifest root cause. Preserve current running build/processes; no diagnostic test screen or further restarts were performed after confirmation.
+
+2026-11-28 wireless correction: user needs to move away into D415 view; USB tether is unsuitable. Stopped USB launcher/bridge and removed ADB forward10082/reverse10085. Video now TCP10.42.0.1 ->10.42.0.119:10082; native peer-IP routing restores UDP controls/tracking. Wi-Fi is primary; added run_quest_wifi.sh (bash syntax check passes). No camera/policy restart. Cable-unplug behavior awaits wearer test; do not equate received JPEG ACK with active XR display.
+
+2026-11-28 experimental world: composed two furnished MolmoSpaces ProcTHOR train_3 houses with ceilings, street, portable objects and a 0.2kg parcel. Restored static entrance door/handle joints from upstream MJCF, removed duplicate infinite floor planes, retained robot named joint/actuator mappings. Added independent 960x540/110deg FPV Quest panel on TCP10086, follow-camera wall clipping and opt-in live upper-body references during navigation. World uses explicit 4ms implicitfast physics with 50Hz SONIC control; default adapter remains 1ms. Ten-second upper-body walking test: zero falls/warnings, final upper joint MAE0.0932rad. Sixteen focused tests passed. Actual grasp, hand-opened door and inter-house carry remain unvalidated. Details: handshake/WORLD_RU.md. Personal recordings/assets were not published.
+
+2026-11-28 IK recovery: fixed conflicting GMR arm bounds versus sorter/physical G1 Rev1 bounds in body-only mode, and removed rejected-frame early exits that skipped Quest commands/rendering. Actual failed frame (shoulder1.1563rad versus legacy upper1.149rad) solved three times after correction. Regression test reproduces old infeasibility. Physical world was not restarted. See handshake/WORLD_RU.md, IK TARGET REJECTED section.
+
+2026-11-28 Quest interaction update: normal SONIC planner gait restored as default; explicit CARRY toggle blends upper-body references over0.8s. Added whole-simulation PAUSE/RESUME, HMD yaw/pitch FPV and optional head-heading steering while translating in CARRY. UI: overview above a larger central1280x720 FPV, side columns of controls. Fresh launches start paused. Actual MuJoCo pause preserved qpos/qvel/ctrl/time exactly; 19 focused tests pass. Two-house CPU mode-switch/pause probe:362 control steps,7.24 simulated seconds,0falls/0warnings. Wi-Fi APK install verified; headset visual acceptance pending wearer. Details: handshake/WORLD_RU.md.
+
+2026-11-28 pinch input follow-up: updated TinyUI device press-edge dispatch independently of previous target; distinct controller IDs; noninteractive video panels excluded from ray tests; rectangular button hit bounds and visible hover; hand pinch hysteresis plus G1Input/G1Pinch/click diagnostics. APK built and installed over Wi-Fi. Physical scene remains paused and was not restarted. Wearer has not tried the update yet; actual pinch acceptance pending. SDK diff saved in patches/quest_tinyui_pinch.patch.

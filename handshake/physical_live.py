@@ -1,0 +1,423 @@
+"""General G1 ONNX tracker driven by buffered live retargeting, simulation only."""
+import argparse,json,socket,struct,sys,time,threading
+from collections import deque
+from dataclasses import asdict
+from pathlib import Path
+import cv2,mujoco,numpy as np,onnxruntime as ort
+from scipy.spatial.transform import Rotation,Slerp
+from .frame_transport import FrameWriter
+from .quest_controls import Controls,Orbit
+
+HEADER=struct.Struct('<4sQ')
+MAGIC=b'G1RF'
+
+
+class ReferenceClock:
+    """Causal jitter buffer: continuous physics, available future, no backwards time."""
+    def __init__(self,minimum_delay,dt,horizon,reserve_ticks=0):
+        self.minimum_delay=float(minimum_delay);self.dt=float(dt);self.horizon=float(horizon);self.time=None
+        self.working_delay=self.minimum_delay
+        self.reserve_ticks=reserve_ticks
+    def reset(self):self.time=None;self.working_delay=self.minimum_delay
+    def choose(self,deadline,oldest,newest):
+        limit=newest-self.horizon-1e-6
+        # Staying exactly on the newest available horizon makes reference time
+        # alternate between stops and catch-up on a slow camera stream. Reserve
+        # two control ticks after an underrun, then release that margin slowly.
+        self.working_delay=max(self.minimum_delay,self.working_delay-.005*self.dt)
+        if self.reserve_ticks and deadline-self.working_delay>limit:
+            self.working_delay=deadline-limit+self.reserve_ticks*self.dt
+        target=min(deadline-self.working_delay,limit)
+        if target<oldest:return None
+        if self.time is not None:
+            # Recover excess delay gradually rather than jumping over motion.
+            target=max(self.time,min(target,self.time+1.10*self.dt))
+        if target>limit:return None
+        self.time=target;return target
+    def set_delay(self,value):
+        if not np.isfinite(value) or not self.horizon+.02<=value<=1.:return False
+        self.minimum_delay=float(value);return True
+
+
+class ReferenceBuffer:
+    def __init__(self):self.samples=deque(maxlen=200)
+    def add(self,stamp,q):
+        q=np.asarray(q,dtype=float)
+        if q.shape!=(36,) or not np.isfinite(q).all():return False
+        norm=np.linalg.norm(q[3:7])
+        if not .9<norm<1.1:return False
+        if self.samples and stamp<=self.samples[-1][0]:return False
+        q=q.copy();q[3:7]/=norm;self.samples.append((stamp,q));return True
+    def at(self,t):
+        ts=np.asarray([s[0] for s in self.samples])
+        if len(ts)<2 or t<ts[0] or t>ts[-1]:raise ValueError('Future reference not yet buffered')
+        j=int(np.clip(np.searchsorted(ts,t,side='right'),1,len(ts)-1))
+        t0,q0=self.samples[j-1];t1,q1=self.samples[j];alpha=(t-t0)/(t1-t0)
+        q=(1-alpha)*q0+alpha*q1
+        quat=Slerp([0,1],Rotation.from_quat(np.stack([q0[[4,5,6,3]],q1[[4,5,6,3]]])))(alpha).as_quat()
+        q[3:7]=quat[[3,0,1,2]]
+        velocity=(q1[7:]-q0[7:])/(t1-t0)
+        return q,velocity
+
+
+class GeneralTracker:
+    def __init__(self,proto):
+        sys.path.insert(0,str(proto))
+        from deployment.contract import DeploymentContract
+        from deployment import test_tracker_mujoco as runner
+        from deployment.tracker_inputs import ActionFeedback,build_tracker_onnx_inputs
+        self.runner=runner;self.build_inputs=build_tracker_onnx_inputs
+        path=proto/'data/pretrained_models/motion_tracker/g1-bones-deploy/compiled_models/unified_pipeline.onnx'
+        self.contract=DeploymentContract.from_yaml(str(path.with_suffix('.yaml')))
+        c=self.contract
+        from .scene_style import floor_and_sky
+        patch=runner._patch_mjcf_xml
+        runner._patch_mjcf_xml=lambda path:floor_and_sky(patch(path))
+        try:self.model,self.data=runner.load_mujoco_model(c.robot.mjcf_path,c.control.stiffness,c.control.damping,c.timing.physics_dt)
+        finally:runner._patch_mjcf_xml=patch
+        self.ref=mujoco.MjData(self.model);self.dt=c.timing.control_dt
+        self.model.actuator_forcelimited[:]=1
+        self.model.actuator_forcerange[:]=np.stack([-np.asarray(c.control.effort_limits),c.control.effort_limits],axis=1)
+        assert tuple(self.model.joint(i).name for i in range(1,self.model.njnt))==tuple(c.robot.joint_names)
+        opts=ort.SessionOptions();opts.intra_op_num_threads=1;opts.inter_op_num_threads=1
+        self.session=ort.InferenceSession(str(path),sess_options=opts,providers=['CPUExecutionProvider'])
+        self.outputs=[o.name for o in self.session.get_outputs()]
+        self.feedback={entry.key:ActionFeedback.from_input_entry(asdict(entry),29,pd_action_offset=c.control.pd_action_offset)
+                       for entry in c.inputs if entry.kind=='last_actions'}
+        self.steps=np.asarray(c.motion.future_step_indices)
+        self.anchor=c.robot.anchor_body_index;self.body_ids=[self.model.body(n).id for n in c.robot.body_names]
+        self.ready=False;self.frames=0;self.fallen=False;self.low_time=0.;self.timings=deque(maxlen=100)
+        self.data.qpos[2]=.78;self.data.qpos[7:]=c.control.pd_action_offset
+        mujoco.mj_forward(self.model,self.data)
+    def reset(self,q):
+        mujoco.mj_resetData(self.model,self.data);self.data.qpos[:]=q
+        self.data.ctrl[:]=q[7:];mujoco.mj_forward(self.model,self.data)
+        for f in self.feedback.values():f.reset()
+        self.ready=True;self.fallen=False;self.low_time=0.;self.origin=q[:2].copy()
+    def step(self,buffer,t):
+        c=self.contract
+        q,_=buffer.at(t)
+        if not self.ready:self.reset(q)
+        future={'dof_pos':[],'dof_vel':[],'body_pos':[],'body_rot':[]}
+        for offset in self.steps*self.dt:
+            target,velocity=buffer.at(t+offset)
+            self.ref.qpos[:]=target;mujoco.mj_forward(self.model,self.ref)
+            future['dof_pos'].append(target[7:]);future['dof_vel'].append(velocity)
+            future['body_pos'].append(self.ref.xpos[self.body_ids].copy())
+            future['body_rot'].append(self.ref.xquat[self.body_ids][:,[1,2,3,0]].copy())
+        future={k:np.asarray(v,dtype=np.float32) for k,v in future.items()}
+        state=self.runner.read_robot_state(self.data,self.anchor,c.robot.root_body_index)
+        inputs=self.build_inputs(c,dof_pos=state['dof_pos'],dof_vel=state['dof_vel'],
+            anchor_rot=state['body_rot'][self.anchor],root_local_ang_vel=state['root_local_ang_vel'],
+            future_refs=future,action_histories={k:f.as_input() for k,f in self.feedback.items()})
+        tick=time.perf_counter();outputs=dict(zip(self.outputs,self.session.run(self.outputs,inputs)))
+        self.timings.append(1000*(time.perf_counter()-tick))
+        target=outputs['joint_pos_targets'].reshape(29)
+        if not np.isfinite(target).all():raise FloatingPointError('Policy returned nonfinite targets')
+        if c.control.pd_target_max_accel is not None:raise ValueError('This host requires the shipped unclamped contract')
+        for f in self.feedback.values():f.record(outputs[f.output_name])
+        self.data.ctrl[:]=target
+        for _ in range(c.timing.decimation):mujoco.mj_step(self.model,self.data)
+        if not np.isfinite(self.data.qpos).all():raise FloatingPointError('Nonfinite physical state')
+        torso=self.data.xpos[self.model.body('torso_link').id,2]
+        low=self.data.qpos[2]<.35 and torso<.30
+        self.low_time=self.low_time+self.dt if low else 0.
+        self.fallen=self.low_time>=.5;self.frames+=1
+
+
+def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
+    """Own physics state; publish snapshots without blocking on image rendering."""
+    buffer=ReferenceBuffer();hands=deque(maxlen=200);horizon=max(tracker.steps)*tracker.dt;mode='live'
+    clock=ReferenceClock(args.delay,tracker.dt,horizon)
+    deadline=time.monotonic();last_report=deadline;last_frames=tracker.frames;hz=0.
+    effective_delay=None;extended_ticks=0;control_ticks=0;ages=[];delays=[]
+    status='WAITING FOR LIVE REFERENCE'
+    nav_exit=False;pose_source=None;nav_blocked=None;nav_upper=None
+    from .interaction_modes import HeadHeadingSteering
+    head_steering=HeadHeadingSteering()
+    paused=bool(getattr(args,'start_paused',False));resume_pose=False;carry_mode=bool(getattr(args,'navigation_upper_body',False))
+    manual_command=np.zeros(3);manual_received=-np.inf;recenter_at=None
+    if navigation is not None and carry_mode:
+        from .sonic_navigation import NavigationUpperBody
+        nav_upper=NavigationUpperBody(navigation,np.r_[tracker.data.qpos[:7],tracker.data.qpos[tracker.body_q]])
+    try:
+        while not stop.is_set():
+            now=time.monotonic()
+            try:
+                while True:
+                    raw=sock.recv(4096)
+                    if raw[:4]==b'G1PA' and len(raw)==8:
+                        requested=struct.unpack_from('<I',raw,4)[0]
+                        if requested in (0,1) and bool(requested)!=paused:
+                            paused=bool(requested);head_steering.reset()
+                            if not paused:
+                                clock.reset();resume_pose=True
+                                manual_command[:]=0;manual_received=now
+                                if navigation is not None:navigation.set_command([0,0,0],now)
+                        continue
+                    if raw[:4]==b'G1CY' and len(raw)==8:
+                        requested=struct.unpack_from('<I',raw,4)[0]
+                        if requested in (0,1) and bool(requested)!=carry_mode:
+                            carry_mode=bool(requested);head_steering.reset()
+                            if navigation is not None and navigation.mode:
+                                if nav_upper is None and carry_mode:
+                                    from .sonic_navigation import NavigationUpperBody
+                                    nav_upper=NavigationUpperBody(navigation,np.r_[tracker.data.qpos[:7],tracker.data.qpos[tracker.body_q]])
+                                    nav_upper.set_enabled(True,tracker.data.time,initial=True)
+                                elif nav_upper is not None:nav_upper.set_enabled(carry_mode,tracker.data.time)
+                            elif navigation is not None:nav_upper=None
+                        continue
+                    if raw[:4]==b'G1HD' and len(raw)==16:
+                        yaw,pitch,enabled=struct.unpack_from('<fff',raw,4)
+                        head_steering.update(yaw,enabled==1.,now,pitch)
+                        continue
+                    if raw==b'G1HC':recenter_at=now+.8;continue
+                    if paused and raw[:4] in (b'G1NV',b'G1NM',b'G1RS'):continue
+                    if raw[:4]==b'G1NV' and len(raw)==16 and navigation is not None:
+                        values=struct.unpack_from('<fff',raw,4)
+                        if navigation.set_command(values,now):
+                            manual_command[:]=navigation.command;manual_received=now
+                        continue
+                    if raw[:4]==b'G1NM' and len(raw)==8 and navigation is not None:
+                        requested=struct.unpack_from('<I',raw,4)[0]
+                        if requested in (1,2):
+                            if navigation.mode==0:
+                                tilt=Rotation.from_quat(tracker.data.qpos[[4,5,6,3]]).as_euler('xyz')[:2]
+                                if tracker.fallen or tracker.data.qpos[2]<.6 or np.max(abs(tilt))>.4:
+                                    nav_blocked='STAND UP BEFORE WALK';continue
+                                q=np.r_[tracker.data.qpos[:7],tracker.data.qpos[tracker.body_q]]
+                                navigation.enter(q,now);tracker.ready=True;nav_upper=None
+                                if carry_mode:
+                                    from .sonic_navigation import NavigationUpperBody
+                                    nav_upper=NavigationUpperBody(navigation,q)
+                            navigation.mode=requested;nav_exit=False;nav_blocked=None
+                        elif requested==0:
+                            nav_blocked=None
+                            if navigation.mode:nav_exit=True
+                        continue
+                    if raw==b'G1RS':
+                        if navigation is not None and navigation.mode:
+                            yaw=Rotation.from_quat(tracker.data.qpos[[4,5,6,3]]).as_euler('xyz')[2]
+                            home=np.r_[tracker.data.qpos[:2],.78,Rotation.from_euler('z',yaw).as_quat()[[3,0,1,2]],tracker.default]
+                            tracker.reset(home);navigation.enter(home,now)
+                        else:tracker.ready=False;tracker.fallen=False
+                        clock.reset();pose_source=None;continue
+                    if len(raw)==8 and raw[:4]==b'G1DL':
+                        clock.set_delay(struct.unpack_from('<f',raw,4)[0]);continue
+                    if len(raw) not in (HEADER.size+36*4,HEADER.size+60*4):continue
+                    magic,stamp=HEADER.unpack_from(raw);age=now-stamp/1e9
+                    if magic in (MAGIC,b'G1RT',b'G1RH') and -.05<age<.5:
+                        values=np.frombuffer(raw,dtype='<f4',offset=HEADER.size)
+                        if not np.isfinite(values).all():continue
+                        incoming_mode='recorded_test' if magic==b'G1RT' else 'live'
+                        if incoming_mode!=mode:buffer=ReferenceBuffer();hands.clear();tracker.ready=False;mode=incoming_mode;clock.reset();pose_source=None
+                        if buffer.add(stamp/1e9,values[:36]) and magic==b'G1RH' and len(values)==60:
+                            hands.append((stamp/1e9,values[36:].copy()))
+            except BlockingIOError:pass
+            if now>=deadline:
+                tick_deadline=deadline;deadline=max(deadline+tracker.dt,now-.05)
+                robot_yaw=Rotation.from_quat(tracker.data.qpos[[4,5,6,3]]).as_euler('xyz')[2]
+                if recenter_at is not None and now>=recenter_at:
+                    head_steering.recenter(robot_yaw);recenter_at=None
+                head_view=head_steering.view(robot_yaw,now,carry_mode,manual_command[2] if now-manual_received<.3 else 0.,follow_body=bool(navigation is not None and navigation.mode))
+                if paused:
+                    status='PAUSED BY USER'
+                elif navigation is not None and navigation.mode:
+                    if tracker.fallen:status='FALL: PRESS RESET'
+                    else:
+                        if nav_exit:navigation.set_command([0,0,0],now)
+                        current=np.r_[tracker.data.qpos[:7],tracker.data.qpos[tracker.body_q]]
+                        if not nav_exit and now-manual_received<.3:
+                            yaw=Rotation.from_quat(tracker.data.qpos[[4,5,6,3]]).as_euler('xyz')[2]
+                            navigation.set_command(head_steering.command(manual_command,yaw,now,carry_mode),manual_received)
+                        navigation.tick(current,tracker.data.time,now,tracker.dt)
+                        if hands and getattr(tracker,'inspire',False):tracker.set_fingers(hands[-1][1])
+                        tracker.ready=True
+                        if nav_upper is not None and carry_mode and buffer.samples and now-buffer.samples[-1][0]<.5:
+                            selected=now-clock.minimum_delay
+                            if buffer.samples[0][0]<=selected<=buffer.samples[-1][0]:
+                                upper_target,_=buffer.at(selected);nav_upper.update(upper_target,tracker.dt)
+                        if nav_upper is not None and not carry_mode and nav_upper.weight(tracker.data.time)[0]<1e-8:
+                            nav_upper=None
+                        tracker.step(nav_upper or navigation,tracker.data.time)
+                        effective_delay=None
+                        status='STOPPING FOR POSE' if nav_exit else 'RUN' if navigation.mode==2 else 'WALK'
+                        if nav_exit and np.linalg.norm(navigation.velocity)<.025 and np.linalg.norm(tracker.data.qvel[:2])<.25:
+                            status='STOPPED: WAITING FOR POSE'
+                            if buffer.samples and now-buffer.samples[-1][0]<.5:
+                                clock.reset();selected=clock.choose(tick_deadline,buffer.samples[0][0],buffer.samples[-1][0])
+                                if selected is not None:
+                                    from .sonic_navigation import PoseTransition
+                                    current=np.r_[tracker.data.qpos[:7],tracker.data.qpos[tracker.body_q]]
+                                    pose_source=PoseTransition(buffer,current,selected)
+                                    navigation.mode=0;nav_exit=False
+                elif not buffer.samples or now-buffer.samples[-1][0]>.5:
+                    status='PAUSED: TRACKING LOST';clock.reset();effective_delay=None
+                    if tracker.ready:resume_pose=True
+                elif tracker.fallen:status='FALL: PRESS RESET'
+                else:
+                    target_time=clock.choose(tick_deadline,buffer.samples[0][0],buffer.samples[-1][0])
+                    if target_time is None:status='BUFFERING REFERENCE'
+                    else:
+                        effective_delay=now-target_time;control_ticks+=1
+                        extended_ticks+=int(effective_delay>clock.minimum_delay+.005)
+                        ages.append(now-buffer.samples[-1][0]);delays.append(effective_delay)
+                        if hands and getattr(tracker,'inspire',False):
+                            ht=np.array([x[0] for x in hands]);hq=np.array([x[1] for x in hands])
+                            tracker.set_fingers(np.array([np.interp(target_time,ht,hq[:,j]) for j in range(24)]))
+                        if resume_pose:
+                            from .sonic_navigation import PoseTransition
+                            pose_source=PoseTransition(buffer,np.r_[tracker.data.qpos[:7],tracker.data.qpos[tracker.body_q]],target_time)
+                            resume_pose=False
+                        tracker.step(pose_source or buffer,target_time);status='RECORDED TEST' if mode=='recorded_test' else 'PHYSICS LIVE'
+                if nav_blocked and navigation.mode==0:status=nav_blocked
+                with lock:snapshot.update(q=tracker.data.qpos.copy(),state=status,frames=tracker.frames,fallen=tracker.fallen,hz=hz,
+                                          delay=effective_delay,minimum_delay=clock.minimum_delay,paused=paused,carry_mode=carry_mode,head_view=head_view)
+            if now-last_report>=1:
+                hz=(tracker.frames-last_frames)/(now-last_report)
+                state=dict(timestamp=now,backend=args.backend,state=status,frames=tracker.frames,fallen=tracker.fallen,
+                    mode=mode,paused=paused,carry_mode=carry_mode,head_view=head_view,policy_device=getattr(tracker,'device','cpu'),navigation_mode=navigation.mode if navigation else 0,
+                    planner_ms=navigation.planner.last_ms if navigation else None,
+                    planner_calls=navigation.calls if navigation else 0,
+                    buffer_delay_s=clock.minimum_delay,effective_delay_s=effective_delay,
+                    input_age_s=now-buffer.samples[-1][0] if buffer.samples else None,
+                    input_age_p95_s=float(np.percentile(ages,95)) if ages else None,
+                    effective_delay_p95_s=float(np.percentile(delays,95)) if delays else None,
+                    extended_delay_ticks=extended_ticks,control_ticks=control_ticks,
+                    physics_hz=hz,inference_median_ms=float(np.median(tracker.timings)) if tracker.timings else None,
+                    root_xy_drift_m=float(np.linalg.norm(tracker.data.qpos[:2]-tracker.origin)) if tracker.ready else None)
+                Path(getattr(args,'status_file','/tmp/g1_physics_live.json')).write_text(json.dumps(state)+'\n');print(json.dumps(state),flush=True)
+                last_report=now;last_frames=tracker.frames
+                ages=[];delays=[]
+            stop.wait(.0005)
+    except BaseException as error:
+        with lock:snapshot['error']=repr(error)
+        stop.set();raise
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--proto',type=Path,default=Path('/home/al/Github/ProtoMotions'))
+    p.add_argument('--port',type=int,default=15562);p.add_argument('--delay',type=float,default=.25)
+    p.add_argument('--seconds',type=float,default=0)
+    p.add_argument('--backend',choices=['protomotions','twist2','sonic'],default='sonic')
+    p.add_argument('--scene',type=Path,help='MolmoSpaces house MJCF; optional isolated world')
+    p.add_argument('--second-house',action='store_true')
+    p.add_argument('--physics-dt',type=float,default=.001)
+    p.add_argument('--start-paused',action='store_true')
+    p.add_argument('--navigation-upper-body',action='store_true',help='experimental planner legs plus live upper-body SONIC reference')
+    p.add_argument('--render-fps',type=float,default=30)
+    p.add_argument('--fpv-fps',type=float,default=20)
+    p.add_argument('--fpv-width',type=int,default=1280)
+    p.add_argument('--fpv-height',type=int,default=720)
+    p.add_argument('--fpv',action='store_true',help='publish 110 degree horizontal FPV at 960x540')
+    p.add_argument('--control-port',type=int,default=15563)
+    p.add_argument('--frame-name',default='g1_physics_xr_rgb')
+    p.add_argument('--fpv-name',default='g1_world_fpv')
+    p.add_argument('--navigation',action='store_true',help='enable SONIC neural planner and Quest stick commands')
+    p.add_argument('--status-file',default='/tmp/g1_physics_live.json')
+    p.add_argument('--policy-device',choices=['cpu','cuda'],default='cpu')
+    args=p.parse_args()
+    if args.backend=='twist2':
+        from .twist_tracker import TwistTracker
+        tracker=TwistTracker()
+    elif args.backend=='sonic':
+        from .sonic_tracker import SonicTracker
+        tracker=SonicTracker(inspire=True,device=args.policy_device,scene=args.scene,second_house=args.second_house,physics_dt=args.physics_dt)
+    else:tracker=GeneralTracker(args.proto)
+    horizon=float(max(tracker.steps)*tracker.dt)
+    if args.delay<horizon+.02:raise ValueError('Buffer delay must cover future horizon plus transport margin')
+    sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);sock.bind(('127.0.0.1',args.port));sock.setblocking(False)
+    controls=Controls(args.control_port);orbit=Orbit();orbit.yaw[1]=0;orbit.distance[1]=2.7
+    tracker.model.vis.global_.offwidth=args.fpv_width if args.fpv else 400;tracker.model.vis.global_.offheight=max(720,args.fpv_height)
+    tracker.model.vis.quality.offsamples=0;tracker.model.vis.headlight.ambient[:]=.2 if args.scene else .4
+    if args.scene:tracker.model.vis.headlight.diffuse[:]=.2
+    if args.scene:tracker.model.geom('floor').group=0
+    else:tracker.model.geom_group[tracker.model.geom_bodyid==0]=2
+    visual_options=mujoco.MjvOption();visual_options.geomgroup[0]=0
+    visual_options.geomgroup[3:5]=0
+    fpv_options=mujoco.MjvOption();fpv_options.geomgroup[:]=visual_options.geomgroup
+    if args.fpv:
+        for index in range(tracker.model.ngeom):
+            mesh=int(tracker.model.geom_dataid[index])
+            if tracker.model.geom_type[index]==mujoco.mjtGeom.mjGEOM_MESH and mesh>=0 and tracker.model.mesh(mesh).name=='head_link':
+                if tracker.model.geom_group[index]==1:tracker.model.geom_group[index]=5
+        visual_options.geomgroup[5]=1;fpv_options.geomgroup[5]=0
+    renderer=mujoco.Renderer(tracker.model,height=720,width=400)
+    writer=FrameWriter(720,400,name=args.frame_name)
+    fpv_renderer=mujoco.Renderer(tracker.model,height=args.fpv_height,width=args.fpv_width) if args.fpv else None
+    fpv_writer=FrameWriter(args.fpv_height,args.fpv_width,name=args.fpv_name) if args.fpv else None
+    last_fpv=0.
+    cam=mujoco.MjvCamera();start=time.monotonic();last_render=0
+    visual=mujoco.MjData(tracker.model)
+    snapshot=dict(q=tracker.data.qpos.copy(),state='WAITING FOR LIVE REFERENCE',frames=0,fallen=False,hz=0.,
+                  delay=None,minimum_delay=args.delay)
+    lock=threading.Lock();stop=threading.Event()
+    navigation=None
+    if args.navigation:
+        if args.backend!='sonic':raise ValueError('Navigation requires SONIC')
+        from .sonic_navigation import Navigation
+        navigation=Navigation()
+        if args.scene:
+            navigation.enter(np.r_[tracker.data.qpos[:7],tracker.data.qpos[tracker.body_q]],time.monotonic())
+            navigation.mode=1;tracker.ready=True
+    worker=threading.Thread(target=control_loop,args=(tracker,args,sock,snapshot,lock,stop,navigation),daemon=True);worker.start()
+    print(f'{args.backend} physics ready; UDP15562, {1/tracker.dt:.0f}Hz {args.policy_device} ONNX, buffer {args.delay*1000:.0f}ms',flush=True)
+    try:
+        while not stop.is_set() and (not args.seconds or time.monotonic()-start<args.seconds):
+            now=time.monotonic()
+            for command in controls.read():
+                if command[0]==4:
+                    value=command[1]
+                    if value in (0.,1.,2.):sock.sendto(struct.pack('<4sI',b'G1NM',int(value)),('127.0.0.1',args.port))
+                    continue
+                if command[0] in (6,7):
+                    if command[1] in (0.,1.):
+                        magic=b'G1PA' if command[0]==6 else b'G1CY'
+                        sock.sendto(struct.pack('<4sI',magic,int(command[1])),('127.0.0.1',args.port))
+                    continue
+                if command[0]==8:
+                    sock.sendto(struct.pack('<4sfff',b'G1HD',*command[1:]),('127.0.0.1',args.port));continue
+                if command[0]==9:
+                    sock.sendto(b'G1HC',('127.0.0.1',args.port));continue
+                if command[0]==5:
+                    sock.sendto(struct.pack('<4sfff',b'G1NV',*command[1:]),('127.0.0.1',args.port));continue
+                if command[0]==3:
+                    sock.sendto(b'G1RS',('127.0.0.1',args.port));continue
+                orbit.apply(*command)
+            if now-last_render>=1/args.render_fps:
+                with lock:state=snapshot.copy()
+                visual.qpos[:]=state['q']
+                mujoco.mj_kinematics(tracker.model,visual);mujoco.mj_comPos(tracker.model,visual);mujoco.mj_camlight(tracker.model,visual)
+                status=state['state'];cam.lookat[:]=[visual.qpos[0],visual.qpos[1],.85]
+                heading=Rotation.from_quat(visual.qpos[[4,5,6,3]]).as_euler('xyz',degrees=True)[2]
+                cam.azimuth=heading+orbit.yaw[1];cam.elevation=orbit.pitch[1];cam.distance=orbit.distance[1]
+                renderer.update_scene(visual,camera=cam,scene_option=visual_options)
+                if args.scene:
+                    from .world_scene import keep_camera_inside_room
+                    if keep_camera_inside_room(tracker.model,visual,cam,renderer.scene):
+                        renderer.update_scene(visual,camera=cam,scene_option=visual_options)
+                frame=renderer.render()
+                cv2.rectangle(frame,(5,8),(395,98),(22,22,22),-1)
+                color=(255,100,90) if state['fallen'] else (80,225,170) if status in ('PHYSICS LIVE','WALK','RUN') else (245,195,80)
+                delay_text=f'{state["delay"]*1000:.0f}ms' if state['delay'] is not None else '--'
+                control_text=('CARRY + LIVE ARMS' if state.get('carry_mode') else 'NORMAL GAIT') if status in ('WALK','RUN','STOPPING FOR POSE','STOPPED: WAITING FOR POSE') else f'{args.backend} | delay {delay_text} (min {state["minimum_delay"]*1000:.0f})'
+                for label,y in [(status,34),(control_text,60),
+                                (f'Physics {state["hz"]:.0f}Hz | step {state["frames"]}',85)]:
+                    cv2.putText(frame,label,(12,y),cv2.FONT_HERSHEY_SIMPLEX,.48,color,1,cv2.LINE_AA)
+                writer.write(frame);last_render=now
+                if fpv_renderer is not None and now-last_fpv>=1/args.fpv_fps:
+                    from .world_scene import fpv_camera
+                    fpv_renderer.update_scene(visual,camera=cam,scene_option=fpv_options)
+                    fpv_camera(fpv_renderer.scene,tracker.model,visual,width=args.fpv_width,height=args.fpv_height,look=state.get('head_view'))
+                    fpv_writer.write(fpv_renderer.render());last_fpv=now
+            time.sleep(.001)
+    except KeyboardInterrupt:pass
+    finally:
+        stop.set();worker.join(timeout=5);sock.close();controls.close();renderer.close();writer.close()
+        if fpv_renderer:fpv_renderer.close();fpv_writer.close()
+        if navigation:navigation.close()
+    if 'error' in snapshot:raise RuntimeError(snapshot['error'])
+
+
+if __name__=='__main__':main()

@@ -1,0 +1,28 @@
+diff --git a/Samples/3rdParty/CMakeLists.txt b/Samples/3rdParty/CMakeLists.txt
+index f733d4c..d9dba9c 100755
+--- a/Samples/3rdParty/CMakeLists.txt
++++ b/Samples/3rdParty/CMakeLists.txt
+@@ -102,6 +102,9 @@ function(find_stb)
+     )
+ 
+     add_library(stb STATIC ${STB_SRC})
++    if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
++        target_compile_options(stb PRIVATE -O3)
++    endif()
+ 
+     target_include_directories(stb PUBLIC ${CMAKE_CURRENT_LIST_DIR}/stb/src)
+ endfunction()
+diff --git a/Samples/3rdParty/stb/src/stb_image.c b/Samples/3rdParty/stb/src/stb_image.c
+index 9032264..65e83a2 100755
+--- a/Samples/3rdParty/stb/src/stb_image.c
++++ b/Samples/3rdParty/stb/src/stb_image.c
+@@ -218,6 +218,9 @@ publish, and distribute this file as you see fit.
+ 
+ #include "stb_image.h"
+ 
++#if defined(__aarch64__) || defined(__ARM_NEON)
++#define STBI_NEON
++#endif
+ #define STB_IMAGE_IMPLEMENTATION
+ 
+ #ifdef STB_IMAGE_IMPLEMENTATION

@@ -1,0 +1,13 @@
+diff --git a/fab/trt_build.py b/fab/trt_build.py
+index 956b88d..51ade66 100644
+--- a/fab/trt_build.py
++++ b/fab/trt_build.py
+@@ -172,7 +172,7 @@ def export(a):
+     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+     t0 = time.time()
+     torch.onnx.export(wrapped, x, a.out, input_names=list(NAMES_IN), output_names=names, opset_version=18,
+-                      dynamo=True, external_data=True, custom_translation_table=_hypot_translation())
++                      dynamo=True, external_data=True, optimize=False, custom_translation_table=_hypot_translation())
+     print(f"exported {a.out} in {time.time() - t0:.0f} s", flush=True)
+     import onnxruntime as ort
+ 

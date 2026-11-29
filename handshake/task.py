@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 import math
 
 import torch
+import torch.nn.functional as F
 from mjlab.envs import mdp as base_mdp
 from mjlab.managers.command_manager import CommandTerm, CommandTermCfg
 from mjlab.managers.event_manager import EventTermCfg
@@ -21,6 +22,8 @@ DT = .02
 EPISODE_S = 7.
 # Nominal handshake-like palm contact, not a finger grasp.
 PALM_GAP = .14
+PHASES = ("idle", "reach", "align", "contact", "shake", "release", "return")
+OBS_DIM = 3 + 3 + (13 + 3 + 1 + len(PHASES)) + 29 + 29 + 29
 
 
 def fixed_partner_spec():
@@ -61,6 +64,7 @@ class GreetingCommand(CommandTerm):
         self.goal = self.nominal[:, self.ids].clone()
         self.phase_offset = torch.zeros(self.num_envs, device=self.device)
         self.active = torch.zeros(self.num_envs, device=self.device)
+        self.phase = torch.zeros(self.num_envs, device=self.device, dtype=torch.long)
         self.receiver = None
         self.last_q = self.nominal[:, self.ids].clone()
         self.bounds = torch.tensor(LIMITS, device=self.device)
@@ -86,18 +90,27 @@ class GreetingCommand(CommandTerm):
 
     @property
     def command(self):
-        return torch.cat((*self.geometry(), self.active[:, None]), dim=-1)
+        r, p = self.robot.data, self.partner.data
+        rel_vel = quat_apply_inverse(
+            r.root_link_quat_w,
+            p.site_lin_vel_w[:, self.other_palm] - r.site_lin_vel_w[:, self.palm])
+        force = (peak_force(self._env) / 20.).clamp(0., 3.)[:, None]
+        phase = F.one_hot(self.phase, num_classes=len(PHASES)).float()
+        return torch.cat((*self.geometry(), self.active[:, None], rel_vel, force, phase), dim=-1)
 
     def _resample_command(self, env_ids):
         n = len(env_ids)
         center = torch.tensor([-.55, -.08, .10, .72, 0., 0., 0.],
                               device=self.device)
-        spread = torch.tensor([.25, .15, .20, .22, .20, .12, .12],
+        # Start from natural, reachable partner gestures.  Wider motion belongs
+        # to a later curriculum after contact has actually been learned.
+        spread = torch.tensor([.10, .07, .08, .10, .08, .05, .05],
                               device=self.device)
         self.goal[env_ids] = center + spread * (
             2 * torch.rand(n, 7, device=self.device) - 1)
         self.phase_offset[env_ids] = torch.rand(n, device=self.device) * 2 * math.pi
         self.active[env_ids] = 0.
+        self.phase[env_ids] = 0
         self.last_q[env_ids] = self.nominal[env_ids][:, self.ids]
         self.partner.set_joint_position_target(self.nominal[env_ids], env_ids=env_ids)
 
@@ -107,17 +120,34 @@ class GreetingCommand(CommandTerm):
             self.active.fill_(float(packet is not None and packet.active))
             target = self.nominal[:, self.ids] if packet is None else torch.tensor(
                 packet.q, device=self.device).expand(self.num_envs, -1)
+            _, err, _, _ = self.geometry()
+            touching = contact_found(self._env) > .5
+            self.phase[:] = torch.where(
+                self.active < .5, torch.full_like(self.phase, 6),
+                torch.where(touching, torch.full_like(self.phase, 4),
+                            torch.where(err.norm(dim=-1) < .18,
+                                        torch.full_like(self.phase, 2),
+                                        torch.full_like(self.phase, 1))))
         else:
             t = self._env.episode_length_buf.float() * self._env.step_dt
-            # 0-0.7 idle, 0.7-2 approach, 2-4.8 contact/track, then return.
-            rise = ((t - .7) / 1.3).clamp(0, 1)
-            fall = ((5.8 - t) / 1.).clamp(0, 1)
+            # Recognizable greeting: idle -> reach -> align -> contact -> shake
+            # -> release -> return.  Phase is observable by the policy.
+            self.phase[:] = torch.where(t < .5, 0,
+                torch.where(t < 2., 1,
+                torch.where(t < 2.6, 2,
+                torch.where(t < 3.3, 3,
+                torch.where(t < 5., 4,
+                torch.where(t < 5.7, 5, 6)))))).long()
+            rise = ((t - .5) / 1.5).clamp(0, 1)
+            fall = ((6.4 - t) / .7).clamp(0, 1)
             blend = torch.minimum(rise, fall)
             blend = blend.square() * (3 - 2 * blend)
-            self.active.copy_(((t >= .7) & (t < 4.8)).float())
+            self.active.copy_(((t >= .5) & (t < 5.7)).float())
             target = torch.lerp(self.nominal[:, self.ids], self.goal, blend[:, None])
-            target[:, 0] += .10 * torch.sin(2.5 * t + self.phase_offset) * blend
-            target[:, 3] += .08 * torch.sin(2.5 * t + self.phase_offset) * blend
+            shake = (self.phase == 4).float()
+            wave = torch.sin(2 * math.pi * 1.5 * t + self.phase_offset) * shake
+            target[:, 0] += .035 * wave
+            target[:, 3] += .050 * wave
         target = torch.clamp(target, min=self.bounds[:, 0], max=self.bounds[:, 1])
         # Rate limiting is for simulation consistency only.
         self.last_q += (target - self.last_q).clamp(-1.5 * DT, 1.5 * DT)
@@ -154,21 +184,49 @@ def peak_force(env, sensor="hand_contact"):
 def reach(env):
     c = term(env)
     _, err, _, _ = c.geometry()
-    return c.active * torch.exp(-err.square().sum(-1) / .12**2)
+    mask = ((c.phase >= 1) & (c.phase <= 4)).float()
+    # A broad rational kernel supplies a gradient even before either arm is
+    # extended; the previous narrow Gaussian was effectively zero at reset.
+    distance = err.norm(dim=-1)
+    return mask / (1. + (distance / .30).square())
 
 
 def align(env):
     c = term(env)
     _, err, desired, actual = c.geometry()
-    return c.active * torch.exp(-err.square().sum(-1) / .18**2) * (
+    mask = ((c.phase >= 2) & (c.phase <= 4)).float()
+    distance_score = 1. / (1. + (err.norm(dim=-1) / .35).square())
+    return mask * distance_score * (
         (desired * actual).sum(-1).clamp(-1, 1) + 1) / 2
 
 
 def gentle_contact(env):
     c = term(env)
     f = peak_force(env)
-    # Illustrative reward shaping in simulated newtons, not a validated limit.
-    return c.active * contact_found(env) * torch.exp(-((f - 3.) / 8.).square())
+    mask = ((c.phase == 3) | (c.phase == 4)).float()
+    # Illustrative simulated target, not a physical G1 safety limit.
+    return mask * contact_found(env) * torch.exp(-((f - 5.) / 5.).square())
+
+
+def controlled_approach(env):
+    c = term(env)
+    _, err, _, _ = c.geometry()
+    r, p = c.robot.data, c.partner.data
+    rel = p.site_lin_vel_w[:, c.other_palm] - r.site_lin_vel_w[:, c.palm]
+    close = (err.norm(dim=-1) < .25).float()
+    phase = ((c.phase >= 1) & (c.phase <= 3)).float()
+    return close * phase * rel.square().sum(-1)
+
+
+def release_contact(env):
+    c = term(env)
+    return (c.phase == 5).float() * contact_found(env)
+
+
+def return_pose(env):
+    c = term(env)
+    error = (c.robot.data.joint_pos - c.robot.data.default_joint_pos)[:, c.arm_mask]
+    return (c.phase == 6).float() * torch.exp(-error.square().sum(-1) / .20)
 
 
 def excessive_force(env):
@@ -216,7 +274,10 @@ def make_env(num_envs=1, teleop=False):
     partner = get_g1_robot_cfg()
     partner.spec_fn = fixed_partner_spec
     partner.init_state = replace(partner.init_state,
-        pos=(.76, -.32, .8), rot=(0., 0., 0., 1.))
+        # Removing the free joint makes the entity pose a fixed world transform.
+        # Adding the floating-base spawn height here would lift the partner twice.
+        # Both sagittal planes share y=0: the robots are exactly face-to-face.
+        pos=(.76, 0., 0.), rot=(0., 0., 0., 1.))
     cfg.scene.entities["partner"] = partner
     cfg.scene.num_envs = num_envs
     cfg.scene.extent = 3.
@@ -255,6 +316,9 @@ def make_env(num_envs=1, teleop=False):
         "reach": RewardTermCfg(func=reach, weight=4.),
         "align": RewardTermCfg(func=align, weight=1.),
         "contact": RewardTermCfg(func=gentle_contact, weight=2.),
+        "approach_speed": RewardTermCfg(func=controlled_approach, weight=-.35),
+        "release_contact": RewardTermCfg(func=release_contact, weight=-2.),
+        "return_pose": RewardTermCfg(func=return_pose, weight=2.),
         "force": RewardTermCfg(func=excessive_force, weight=-2.),
         "unwanted": RewardTermCfg(func=unwanted_contact, weight=-3.),
         "posture": RewardTermCfg(func=posture, weight=1.5),
@@ -271,6 +335,13 @@ def make_env(num_envs=1, teleop=False):
 def make_agent():
     cfg = unitree_g1_ppo_runner_cfg()
     cfg.experiment_name = "g1_handshake"
+    # Keep this experiment self-contained.  The pinned RSL-RL release calls a
+    # WandB setting removed by newer WandB/Pydantic, while TensorBoard needs no
+    # network service and does not affect the training algorithm.
+    cfg.logger = "tensorboard"
+    cfg.actor.distribution_cfg["init_std"] = .15
+    cfg.algorithm.entropy_coef = .002
+    cfg.algorithm.learning_rate = 3e-4
     cfg.clip_actions = 1.
     cfg.save_interval = 100
     return cfg
