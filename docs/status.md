@@ -313,3 +313,5 @@ Quest follow-up: operator clarified they had exited the application and could no
 2026-11-29: restored all six pipeline processes after reboot; D415 detected, FAB approximately29FPS, both Quest streams connected, performance profile restored. Added paused-menu repositioning after XR frame gap>0.5sec or head translation>0.45m, preventing a menu anchored where the headset lay during boot. APK built/installed. Native dwell regression test passed. Operator will test in the headset separately; do not request simultaneous chat replies or restart during that test.
 
 2026-11-29: добавлен единый локальный запуск Quest + D415: `sh run.sh` (FAB, sorter, fullbody, SONIC world, два видеопотока, открытие приложения через ADB). Ctrl+C завершает всю сессию; логи сохраняются отдельно. Проверены синтаксис и зависимости через `sh run.sh --check`; полный повторный запуск не выполнялся после просьбы остановить GPU. Инструкция: handshake/RESUME_SESSION_RU.md.
+
+2026-11-29: актуальная инструкция Quest + D415: [handshake/QUEST_TELEOP_RU.md](../handshake/QUEST_TELEOP_RU.md). Описаны запуск одной командой, управление, два reset, окружения, логи и фактические ограничения.
