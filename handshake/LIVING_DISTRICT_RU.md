@@ -61,6 +61,10 @@ RESET ROBOT сохраняет положение жителей и предме
 ассетов находятся в `district_sources.json`. Дополнительное оборудование:
 [Home Gym, Grab3D, CC0](https://grab3d.com/models/sports/home-gym/).
 
+Калибровка D415↔Quest берётся из `handshake_runs/selected_demo/selection.json`,
+а в отдельной рабочей папке из `~/.cache/g1-world/session/calibration.json`.
+Она проверяется до запуска моделей и не входит в Git.
+
 Локальные файлы бокса остаются в `~/.cache/g1-world/crowd/`:
 `boxing.onnx`, `boxing.json`, `boxing.npz`. Подготовить из имеющегося чекпойнта:
 

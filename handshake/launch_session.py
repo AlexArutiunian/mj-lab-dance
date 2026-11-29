@@ -20,6 +20,8 @@ def main():
     parser.add_argument('--host', default='10.42.0.119', help='Wi-Fi адрес Quest')
     parser.add_argument('--check', action='store_true', help='Проверить файлы без запуска GPU')
     args = parser.parse_args()
+    calibration=ROOT/'handshake_runs/selected_demo/selection.json'
+    if not calibration.exists():calibration=Path.home()/'.cache/g1-world/session/calibration.json'
     paths = ['/home/al/.venvs/fab-l/bin/python', '/home/al/miniconda3/envs/tv/bin/python',
              '/home/al/Github/mj-lab-dance/dance_sim/.venv/bin/python',
              '/home/al/.venvs/instanthmr/bin/python',
@@ -30,6 +32,7 @@ def main():
         paths += [str(Path.home()/f'.cache/g1-world/assets/scenes/procthor-10k-train/train_{i}_ceiling.xml') for i in (0,1,2)]
     if os.environ.get('G1_WORLD','district')=='district' and os.environ.get('G1_CROWD','1')=='1':
         paths += [str(Path.home()/'.cache/g1-world/crowd'/f) for f in ['boxing.npz','boxing.onnx','boxing.json']]
+    paths.append(str(calibration))
     missing = [p for p in paths if not Path(p).exists()]
     if missing:
         raise SystemExit('Не найдены зависимости. Для расширенного мира: bash handshake/prepare_district.sh\n' + '\n'.join(missing))
@@ -84,8 +87,8 @@ def main():
     gmr_env = env.copy()
     gmr_env['PYTHONPATH'] = '/home/al/Github/neurohumanoid_RL_retargeting_g1/retargeting/GMR:' + str(ROOT)
     commands = [
-        ('sorter', [paths[1], '-u', '-m', 'handshake.sorter_live', '--full-body', '--stabilize', '--workspace', 'fullbody', '--input-port', '15559', '--output-port', '15561'], env),
-        ('fullbody', [paths[2], '-u', '-m', 'handshake.fullbody_live', '--physics', '--stabilize', '--feet-orientation'], gmr_env),
+        ('sorter', [paths[1], '-u', '-m', 'handshake.sorter_live', '--full-body', '--stabilize', '--workspace', 'fullbody', '--calibration',str(calibration), '--input-port', '15559', '--output-port', '15561'], env),
+        ('fullbody', [paths[2], '-u', '-m', 'handshake.fullbody_live', '--calibration',str(calibration), '--physics', '--stabilize', '--feet-orientation'], gmr_env),
         ('world', ['bash', 'handshake/run_world.sh'], env),
         ('capture', ['bash', 'handshake/run_fab_l.sh'], env),
         ('quest-main', ['bash', 'handshake/run_quest_wifi.sh', args.host], env),
