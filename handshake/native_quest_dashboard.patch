@@ -34,7 +34,7 @@ index 0ab317a..31ec930 100755
    <uses-permission android:name="com.oculus.permission.HAND_TRACKING" />
    <application
 diff --git a/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp b/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp
-index fd51a2d..baeb62a 100755
+index fd51a2d..e0cc90e 100755
 --- a/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp
 +++ b/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp
 @@ -28,6 +28,14 @@ Authors     :   John Kearney
@@ -349,12 +349,12 @@ index fd51a2d..baeb62a 100755
 +        right("V1 RIGHT",2.54f,[this](){g1VideoPanel_.Control(0,30,0,0);});
 +        right("V2 LEFT",2.24f,[this](){OrbitPhysicsCamera(-30);});
 +        right("V2 RIGHT",2.00f,[this](){OrbitPhysicsCamera(30);});
-+        g1NavButtons_[0]=right("FORWARD",1.76f,[](){});
-+        g1NavButtons_[1]=right("BACK",1.52f,[](){});
-+        g1NavButtons_[2]=right("MOVE LEFT",1.28f,[](){});
-+        g1NavButtons_[3]=right("MOVE RIGHT",1.04f,[](){});
-+        g1NavButtons_[4]=right("TURN LEFT",.80f,[](){});
-+        g1NavButtons_[5]=right("TURN RIGHT",.56f,[](){});
++        g1NavButtons_[0]=left("FORWARD",1.76f,[](){});
++        g1NavButtons_[1]=left("BACK",1.52f,[](){});
++        g1NavButtons_[2]=left("MOVE LEFT",1.28f,[](){});
++        g1NavButtons_[3]=left("MOVE RIGHT",1.04f,[](){});
++        g1NavButtons_[4]=left("TURN LEFT",.80f,[](){});
++        g1NavButtons_[5]=left("TURN RIGHT",.56f,[](){});
 +        right("ZOOM OUT",.32f,[this](){g1VideoPanel_.Control(1,0,0,.2);});
 +        right("RESET ROBOT",.08f,[this](){g1ResetRequested_=0;});
 +        right("HARD RESET",-.16f,[this](){g1ResetRequested_=1;});
@@ -363,7 +363,7 @@ index fd51a2d..baeb62a 100755
 +        for(auto* arrow:g1NavButtons_)
 +            g1MenuItems_.erase(std::remove(g1MenuItems_.begin(),g1MenuItems_.end(),arrow),g1MenuItems_.end());
 +        for(auto* item:g1MenuItems_)item->SetVisible(false);
-+        g1PauseChip_=ui_.AddButton("LOOK HERE: PAUSE",{0.f,1.96f,-2.10f},{450,65},[this](){g1ToggleRequested_=true;});
++        g1PauseChip_=ui_.AddButton("LOOK HERE: PAUSE",{0.f,.08f,-2.10f},{450,65},[this](){g1ToggleRequested_=true;});
 +        g1PauseChip_->AddFlags(OVRFW::VRMENUOBJECT_HIT_ONLY_BOUNDS);
 +        g1PauseChip_->SetVisible(false);
 +        g1MenuStatus_=ui_.AddLabel("PAUSED - LOOK TO SELECT",{0,1.7f,-1.8f},{1200,65});
