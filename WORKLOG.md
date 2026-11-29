@@ -305,3 +305,10 @@ Crowd residents keep their previous .8 m/s² braking configuration; faster
 braking applies to the player. Actual paused UDP tests verify RUN selection
 and speed changes preserve an active goal. Chrome goal selection passes in
 both WALK and RUN. Native APK assembled with its bundled-font gate enabled.
+
+2026-11-29 OBS: added RAM-only loopback JPEG relay, three browser layouts,
+separate G1 YouTube profile and stream.sh. Auto recording/replay disabled;
+no capture models or simulation started. OBS 30.2.3 loaded all scenes at
+1080p30 and reported NVENC. Two isolated unit tests pass; Chrome checked
+all layouts, loaded JPEG placeholders and found no JS errors or overflow.
+YouTube authentication, live delivery, sound and concurrent-load FPS pending.

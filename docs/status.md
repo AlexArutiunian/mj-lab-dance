@@ -1,5 +1,10 @@
 # Project status
 
+2026-11-29: added isolated OBS profile and three browser scenes via `sh stream.sh`.
+OBS loaded 1080p30 and NVENC; browser layouts and synthetic RGB/stale-source
+checks passed. Simulation remains stopped. Live YouTube delivery, audio and
+combined simulation/OBS performance are unverified. See [setup](../handshake/OBS_RU.md).
+
 2026-11-28 two-recording audit: prepared a separate stabilized retargeting
 candidate, checked 1296 paired frames and compared against the running algorithm.
 Arm fluctuation proxy decreased 19–33%, leg proxy 30–46%. Upper-arm/torso

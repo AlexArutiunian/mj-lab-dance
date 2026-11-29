@@ -1,5 +1,7 @@
 # WearBench-G1
 
+OBS и YouTube: [сцены, запуск и подключение эфира](handshake/OBS_RU.md).
+
 Жители квартала, ринг, спортзал и студия: [запуск и ограничения](handshake/LIVING_DISTRICT_RU.md).
 
 Two furnished houses, physical doors and Quest FPV: [setup and measured limits](handshake/WORLD_RU.md).
