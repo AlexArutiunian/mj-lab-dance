@@ -39,6 +39,21 @@ class ReferenceClock:
         self.minimum_delay=float(value);return True
 
 
+class ReferenceUnavailable(ValueError):
+    """A live reference window is incomplete; physics must wait for input."""
+
+
+def try_reference_step(tracker, source, timestamp):
+    # Preflight the entire horizon before the tracker changes its history.
+    try:
+        for offset in (min(tracker.steps) * tracker.dt, max(tracker.steps) * tracker.dt):
+            source.at(timestamp + offset)
+    except ReferenceUnavailable:
+        return False
+    tracker.step(source, timestamp)
+    return True
+
+
 class ReferenceBuffer:
     def __init__(self):self.samples=deque(maxlen=200)
     def add(self,stamp,q):
@@ -50,7 +65,7 @@ class ReferenceBuffer:
         q=q.copy();q[3:7]/=norm;self.samples.append((stamp,q));return True
     def at(self,t):
         ts=np.asarray([s[0] for s in self.samples])
-        if len(ts)<2 or t<ts[0] or t>ts[-1]:raise ValueError('Future reference not yet buffered')
+        if len(ts)<2 or t<ts[0] or t>ts[-1]:raise ReferenceUnavailable(f'Reference {t:.6f} outside buffered window ' + (f'{ts[0]:.6f}..{ts[-1]:.6f}' if len(ts) else 'empty'))
         j=int(np.clip(np.searchsorted(ts,t,side='right'),1,len(ts)-1))
         t0,q0=self.samples[j-1];t1,q1=self.samples[j];alpha=(t-t0)/(t1-t0)
         q=(1-alpha)*q0+alpha*q1
@@ -343,7 +358,13 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                             from .sonic_navigation import PoseTransition
                             pose_source=PoseTransition(buffer,np.r_[tracker.data.qpos[:7],tracker.data.qpos[tracker.body_q]],target_time)
                             resume_pose=False
-                        tracker.step(pose_source or buffer,target_time);status='RECORDED TEST' if mode=='recorded_test' else 'PHYSICS LIVE'
+                        if try_reference_step(tracker,pose_source or buffer,target_time):
+                            status='RECORDED TEST' if mode=='recorded_test' else 'PHYSICS LIVE'
+                        else:
+                            # Input can restart or lose its future horizon during
+                            # a navigation-to-pose transition. Keep physics intact.
+                            clock.reset();resume_pose=True;pose_source=None
+                            status='BUFFERING REFERENCE'
                 if nav_blocked and navigation.mode==0:status=nav_blocked
                 if bar is not None:bar.update(tracker.data)
                 with lock:snapshot.update(speed_m_s=float(np.linalg.norm(tracker.data.qvel[:2])),bar=bar.state() if bar else None,mocap_pos=tracker.data.mocap_pos.copy(),mocap_quat=tracker.data.mocap_quat.copy(),q=tracker.data.qpos.copy(),state=status,frames=tracker.frames,fallen=tracker.fallen,hz=hz,

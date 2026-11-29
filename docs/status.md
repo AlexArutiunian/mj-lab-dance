@@ -1,5 +1,10 @@
 # Project status
 
+2026-11-29 Quest blank-screen fix: incomplete live reference during a pose
+transition previously killed physics and therefore the whole supervised
+session. Added full-window preflight and waiting/resume behavior. Nine
+reference tests pass; latest living-district session restarted paused.
+
 2026-11-29 streaming follow-up: direct YouTube RTMPS had DNS failures and
 connection stalls. Added loopback RTMP to verified TLS through the existing
 local HTTP CONNECT proxy, plus 720p30 and dynamic bitrate. Live OBS measured

@@ -2,7 +2,7 @@
 
 OBS и YouTube: [сцены, запуск, адаптация битрейта и передача через прокси](handshake/OBS_RU.md).
 
-Жители квартала, ринг, спортзал и студия: [запуск и ограничения](handshake/LIVING_DISTRICT_RU.md).
+Жители квартала, ринг, спортзал и студия: [запуск, восстановление live-потока и ограничения](handshake/LIVING_DISTRICT_RU.md).
 
 Two furnished houses, physical doors and Quest FPV: [setup and measured limits](handshake/WORLD_RU.md).
 

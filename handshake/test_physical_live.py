@@ -77,3 +77,28 @@ def test_clock_does_not_stop_at_every_camera_frame():
     # Includes buffer warm-up. No extrapolation or dropped physics ticks.
     assert holds<10
     assert max(delays)<.5
+
+
+def test_incomplete_transition_window_waits_without_advancing_tracker():
+    from .physical_live import try_reference_step
+    from .sonic_navigation import PoseTransition
+    from types import SimpleNamespace
+    calls=[]
+    tracker=SimpleNamespace(steps=np.arange(10),dt=.02,step=lambda source,t:calls.append(t))
+    b=ReferenceBuffer();b.add(10,pose());b.add(10.1,pose())
+    transition=PoseTransition(b,pose(),10)
+    assert not try_reference_step(tracker,transition,10)
+    assert not calls
+    b.add(10.3,pose())
+    assert try_reference_step(tracker,transition,10)
+    assert calls==[10]
+
+
+def test_reference_guard_does_not_hide_tracker_errors():
+    from .physical_live import try_reference_step
+    from types import SimpleNamespace
+    def broken(source,t):raise ValueError('model failure')
+    tracker=SimpleNamespace(steps=np.arange(10),dt=.02,step=broken)
+    b=ReferenceBuffer();b.add(10,pose());b.add(10.3,pose())
+    with pytest.raises(ValueError,match='model failure'):
+        try_reference_step(tracker,b,10)

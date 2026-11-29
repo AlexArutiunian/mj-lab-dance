@@ -321,3 +321,12 @@ OBS measured 65.23 s / 1957 frames with zero frame drops, but congestion became
 nonzero and adaptation later reduced bitrate to 900 kbps. Picture detail is
 therefore limited by the connection; no claim of sustained 3500 kbps quality.
 Profile preservation and stale-frame tests pass. No video recording started.
+
+Quest blank-screen diagnosis: world control thread failed with ValueError
+from ReferenceBuffer.at during PoseTransition, so the supervisor terminated
+all children and force-stopped Quest. Added typed ReferenceUnavailable and
+preflight of full reference window endpoints before policy history/physics
+advance. Incomplete input now resets buffer clock, waits and recreates the
+resume transition; unrelated model errors propagate. Nine reference tests
+pass, including incomplete transition recovery and error propagation.
+Relaunched living district from last reported position, start paused.
