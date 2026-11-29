@@ -287,3 +287,21 @@ run planned while paused, resumed and arrived within .101 m, with no falls;
 manual override, operator-loss stop and closed-door rejection also passed.
 Added optional ground-plane --spawn X Y YAW for preserving player location
 across a scene restart; it does not restore objects or NPC state.
+
+RUN navigation: added selectable 1.6/2.4/2.8 m/s manual targets (Y or menu),
+raised the software command cap, enabled RUN map goals and preserved goals
+across WALK/RUN switches. Autopilot caps RUN at 2.4 and brakes before corners,
+walls and destination. Acceleration .8, run deceleration 1.2 m/s²; PD unchanged.
+Actual speed is now available in physics telemetry and the third-person HUD.
+Speed sweep: at 1.6/2.4/2.8 command, achieved mean 1.54/1.99/2.15 m/s; 3.2
+was worse at 1.71, so rejected. Twenty simulated seconds per speed, seed 11,
+MuJoCo 3.5.0, CUDA, one flat world; no falls/warnings. Final release speeds
+at 2.4/2.8 after three seconds braking .072/.136 m/s without falling.
+RUN AP sprint/car/cafe all arrived, no falls/warnings/car contacts. Sprint:
+Final braking configuration: 14 m in 11.22 simulated seconds; car 28.82 s, cafe 14.22 s. See local metrics
+in handshake_runs/running and the reproducible checker commands in docs.
+
+Crowd residents keep their previous .8 m/s² braking configuration; faster
+braking applies to the player. Actual paused UDP tests verify RUN selection
+and speed changes preserve an active goal. Chrome goal selection passes in
+both WALK and RUN. Native APK assembled with its bundled-font gate enabled.

@@ -81,14 +81,15 @@ def test_map_goal_endpoint_transmits_only_after_explicit_post(tmp_path):
     finally:server.shutdown();server.server_close();receiver.close();thread.join(timeout=2)
 
 
-def test_browser_confirms_semantic_goal_and_exports_actual_gaze_rectangles(tmp_path):
+@pytest.mark.parametrize("navigation_mode",[1,2])
+def test_browser_confirms_semantic_goal_and_exports_actual_gaze_rectangles(tmp_path,navigation_mode):
     pytest.importorskip('playwright.sync_api')
     from playwright.sync_api import sync_playwright
     from .map_server import create_server,map_target_packet
     from .map_features import build_features
     if not (Path.home()/'.cache/g1-world/assets/scenes/procthor-10k-train/train_3.json').exists():pytest.skip('Local scene assets missing')
     status=tmp_path/'live.json'
-    status.write_text(json.dumps(dict(timestamp=time.monotonic(),pose_xy=[0,0],heading_rad=0,paused=True,navigation_mode=1,carry_mode=False,fallen=False,autopilot=dict(enabled=True,active=False,state='idle',message='Готов'))))
+    status.write_text(json.dumps(dict(timestamp=time.monotonic(),pose_xy=[0,0],heading_rad=0,paused=True,navigation_mode=navigation_mode,carry_mode=False,fallen=False,autopilot=dict(enabled=True,active=False,state='idle',message='Готов'))))
     receiver=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);receiver.bind(('127.0.0.1',0));receiver.settimeout(3)
     server=create_server(0,build_features(),status,receiver.getsockname()[1]);thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
     try:
@@ -146,3 +147,12 @@ def test_stuck_robot_stops_instead_of_walking_forever():
         np.testing.assert_array_equal(ap.command(data,0,0,now),[0,0,0])
         assert not ap.active and 'не продвигается' in ap.message
     finally:ap.close()
+
+
+def test_running_follower_brakes_for_goal_and_corner_before_nearby_turn():
+    grid=inflate(np.zeros((300,300),np.uint8),[-15,-15],.1,.38,0)
+    f=PathFollower([[0,0],[14,0]],max_speed=2.4)
+    assert f.command([0,0],0,grid,actual_speed=2)[0][0]>2
+    assert f.command([12,0],0,grid,actual_speed=2)[0][0]<1.3
+    corner=PathFollower([[0,0],[6,0],[6,8]],max_speed=2.4)
+    assert corner.command([4.5,0],0,grid,actual_speed=2)[0][0]<1.0

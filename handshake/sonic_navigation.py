@@ -84,11 +84,12 @@ class PoseTransition:
 
 class Navigation:
     """Asynchronous 5 Hz planning, continuously sampled by the 50 Hz policy."""
-    def __init__(self,planner=None,asynchronous=True):
+    def __init__(self,planner=None,asynchronous=True,run_deceleration=1.2):
+        self.run_deceleration=run_deceleration
         self.planner=planner or NeuralPlanner();self.asynchronous=asynchronous
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='sonic-planner') if asynchronous else None
         self.future=None;self.pending=None;self.active=None;self.request_start=0.
-        self.mode=0;self.command=np.zeros(3);self.velocity=np.zeros(3);self.heading=0.
+        self.max_run_speed=2.4;self.mode=0;self.command=np.zeros(3);self.velocity=np.zeros(3);self.heading=0.
         self.last_input=-np.inf;self.last_request=-np.inf;self.hold=None;self.calls=0;self.late=0
         self.error=None
     def enter(self,q,now):
@@ -96,10 +97,18 @@ class Navigation:
         self.active=self.pending=None;self.hold=np.asarray(q,float).copy();self.velocity[:]=0
         self.heading=Rotation.from_quat(self.hold[[4,5,6,3]]).as_euler('xyz')[2]
         self.last_request=-np.inf;self.last_input=now;self.command[:]=0
+    def set_run_speed(self,speed):
+        if not np.isfinite(speed) or not 1.<=speed<=2.8:return False
+        self.max_run_speed=float(speed)
+        if self.mode==2:
+            magnitude=np.linalg.norm(self.command[:2])
+            if magnitude>speed:self.command[:2]*=speed/magnitude
+        return True
+
     def set_command(self,values,now):
         values=np.asarray(values,float)
         if values.shape!=(3,) or not np.isfinite(values).all():return False
-        maximum=1.6 if self.mode==2 else .8
+        maximum=self.max_run_speed if self.mode==2 else .8
         self.command=np.clip(values,[-maximum,-.5,-1.],[maximum,.5,1.])
         speed=np.linalg.norm(self.command[:2])
         if speed>maximum:self.command[:2]*=maximum/speed
@@ -118,7 +127,9 @@ class Navigation:
     def tick(self,q,sim_time,wall_time,dt):
         if self.hold is None:self.enter(q,wall_time)
         desired=self.command if wall_time-self.last_input<.3 and self.error is None else np.zeros(3)
-        self.velocity+=np.clip(desired-self.velocity,-np.array([.8,.6,1.5])*dt,np.array([.8,.6,1.5])*dt)
+        rates=np.array([.8,.6,1.5])
+        if self.mode==2:rates[:2]=np.where(np.abs(desired[:2])<np.abs(self.velocity[:2]),[self.run_deceleration,.8],rates[:2])
+        self.velocity+=np.clip(desired-self.velocity,-rates*dt,rates*dt)
         self.heading+=self.velocity[2]*dt
         if self.future is not None and self.future.done():
             try:

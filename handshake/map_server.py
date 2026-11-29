@@ -118,7 +118,7 @@ def main():
                                 page.reload();page.wait_for_function('window.mapReady===true');html_stamp=stamp
                             if args.quest_host:
                                 state=read_state(args.status)
-                                data=page.evaluate('window.g1MapTargets ? window.g1MapTargets() : []') if state.get('fresh') and state.get('autopilot',{}).get('enabled') and not state.get('fallen') and state.get('navigation_mode')==1 and not state.get('carry_mode') else []
+                                data=page.evaluate('window.g1MapTargets ? window.g1MapTargets() : []') if state.get('fresh') and state.get('autopilot',{}).get('enabled') and not state.get('fallen') and state.get('navigation_mode') in (1,2) and not state.get('carry_mode') else []
                                 packet=map_target_packet(data)
                                 with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as meta:meta.sendto(packet,(args.quest_host,10088))
                             raw=page.screenshot(type='png');writer.write(np.asarray(Image.open(io.BytesIO(raw)).convert('RGB')))

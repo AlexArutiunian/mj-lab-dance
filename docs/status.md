@@ -339,3 +339,8 @@ paused UDP-handler test pass. A real SONIC loop planned while paused, resumed
 and arrived with .101 m final error, without falling. Live deployment of this
 server change requires a physics restart; --spawn can retain player XY/yaw
 but does not restore objects or NPC states.
+
+2026-11-29: RUN autopilot and selectable manual running speeds are implemented.
+Flat-ground speed sweep and three finite physical RUN routes passed without
+falls/warnings; highest useful tested command is 2.8 m/s, achieved ~2.15 m/s.
+See [controls, software limits and measurements](../handshake/AUTOPILOT_RU.md#бег-и-выбор-скорости).

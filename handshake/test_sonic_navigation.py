@@ -76,3 +76,20 @@ def test_vector_sampling_matches_scalar_across_pending_boundary_and_clamping():
     q,v=n.at_many(times)
     for i,t in enumerate(times):
         sq,sv=n.at(t);np.testing.assert_allclose(q[i],sq,atol=1e-12);np.testing.assert_allclose(v[i],sv,atol=1e-12)
+
+
+def test_run_speed_presets_and_hard_limit():
+    n=Navigation(planner=FakePlanner(),asynchronous=False);n.enter(pose(),0);n.mode=2
+    for speed in [1.6,2.4,2.8]:
+        assert n.set_run_speed(speed);n.set_command([10,0,0],0);assert n.command[0]==pytest.approx(speed)
+    assert not n.set_run_speed(3.2) and not n.set_run_speed(float('nan'))
+    n.set_command([2.8,0,0],0);assert n.set_run_speed(1.6);assert np.linalg.norm(n.command[:2])<=1.6
+    n.close()
+
+
+def test_running_command_brakes_within_three_seconds_after_release():
+    n=Navigation(planner=FakePlanner(),asynchronous=False);n.enter(pose(),0);n.mode=2;n.velocity[0]=2.8
+    for i in range(150):
+        t=i*.02;n.set_command([0,0,0],t);n.tick(pose(),t,t,.02)
+    assert abs(n.velocity[0])<1e-6
+    n.close()

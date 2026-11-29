@@ -68,7 +68,7 @@ class Crowd:
                 c.body_a=np.array([self.model.actuator(prefix+hero.model.actuator(int(a)).name).id for a in hero.body_a])
                 c.timings=deque(maxlen=100);c.history=deque(maxlen=10);c.last_action=np.zeros(29)
                 self.model.dof_armature[c.body_v]=self.model.dof_armature[hero.body_v]
-                nav=Navigation(self.planner,asynchronous=asynchronous)
+                nav=Navigation(self.planner,asynchronous=asynchronous,run_deceleration=.8)
                 self.walkers.append(dict(resident=r,controller=c,nav=nav,waypoint=1,target=c.default.copy(),fallen=False))
             elif r.role!='spar':
                 motion=None

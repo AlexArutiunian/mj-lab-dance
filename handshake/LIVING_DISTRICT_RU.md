@@ -150,3 +150,5 @@ G1_WORLD_RENDER_FPS=25 G1_WORLD_FPV_FPS=25 G1_WALK_CAMERA_FPS=5 sh run.sh
 `Samples/SampleXrFramework/res/raw/efigs*`. Перед установкой launcher проверяет
 таблицу символов и KTX-атлас. Нативное исправление входит в
 `handshake/native_quest_dashboard.patch`; вручную копировать шрифт не требуется.
+
+Автопилот поддерживает RUN: [темпы бега, кнопка Y и измеренные пределы](AUTOPILOT_RU.md#бег-и-выбор-скорости).

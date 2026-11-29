@@ -31,10 +31,11 @@ class PathFollower:
         f=np.clip((distance-self.cumulative[i])/max(self.lengths[i],1e-10),0,1)
         return self.path[i]+f*(self.path[i+1]-self.path[i])
 
-    def command(self,xy,yaw,costmap,reference_heading=None):
+    def command(self,xy,yaw,costmap,reference_heading=None,actual_speed=0.):
         xy=np.asarray(xy,float);remaining=self.project(xy)
         if np.linalg.norm(xy-self.path[-1])<self.tolerance:return np.zeros(3),'arriving'
-        carrot=self.point_at(min(self.cumulative[-1],self.progress+self.lookahead))
+        lookahead=self.lookahead+(min(abs(actual_speed),2.4)*.45 if self.max_speed>.5 else 0.)
+        carrot=self.point_at(min(self.cumulative[-1],self.progress+lookahead))
         delta=carrot-xy;heading=np.arctan2(delta[1],delta[0]);angle=wrap(heading-yaw)
         error=wrap(heading-(yaw if reference_heading is None else reference_heading))
         if abs(angle)>.6:return np.array([0,0,np.clip(.9*error,-.4,.4)]),'turning'
@@ -46,6 +47,18 @@ class PathFollower:
             x,y=costmap.cell(xy);clear=costmap.clearance[y,x]
             speed*=np.clip((clear-.38)/.6,.45,1)
         except ValueError:return np.zeros(3),'blocked'
+        if self.max_speed>.5:
+            # Brake before arrival and upcoming corners. 0.45m/s² is deliberately
+            # below Navigation's 0.8m/s² command slew, leaving response margin.
+            speed=min(speed,np.sqrt(2*.45*max(0.,remaining-self.tolerance)))
+            speed=min(speed,max(.18,1.5*max(0.,clear-.48)))
+            for i in range(1,len(self.path)-1):
+                distance=self.cumulative[i]-self.progress
+                if distance<=0:continue
+                a=self.path[i]-self.path[i-1];b=self.path[i+1]-self.path[i]
+                angle=np.arccos(np.clip(a@b/max(np.linalg.norm(a)*np.linalg.norm(b),1e-9),-1,1))
+                if angle>.3:speed=min(speed,np.sqrt(.35**2+2*.45*max(0.,distance-.8)))
+        speed=min(speed,.4/max(abs(curvature),1e-9))
         turn=float(np.clip(speed*curvature,-.4,.4))
         # Prevent winding the neural planner's desired heading far ahead of the
         # measured body when its physical turning response is delayed.
@@ -68,11 +81,20 @@ class PathFollower:
 class Autopilot:
     def __init__(self,model,data,max_speed=.35):
         self.builder=SceneCostmap(model,data);self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='autopilot-map')
+        self.walk_speed=max_speed;self.run_speed=2.4;self.speed_mode=1
         self.max_speed=max_speed;self.future=None;self.pending=None;self.generation=0
         self.goal=None;self.path=[];self.follower=None;self.costmap=None;self.active=False
         self.state='idle';self.message='Автопилот готов';self.info={};self.last_refresh=-np.inf
         self.last_progress_time=None;self.progress_origin=None;self.turn_since=None;self.arrival_since=None
         self.request_id=None;self.replans=0
+
+    def set_speed_mode(self,mode,run_speed=None):
+        if mode not in (1,2):raise ValueError('Autopilot requires WALK or RUN')
+        if run_speed is not None:
+            if not np.isfinite(run_speed) or not 1.<=run_speed<=2.8:raise ValueError('Run speed outside tested limits')
+            self.run_speed=min(float(run_speed),2.4)
+        self.speed_mode=mode;self.max_speed=self.run_speed if mode==2 else self.walk_speed
+        if self.follower is not None:self.follower.max_speed=self.max_speed
 
     def _plan(self,snapshot,start,goal,stamp,radius):
         costmap=self.builder.build(snapshot,stamp,radius)
@@ -129,7 +151,7 @@ class Autopilot:
         if now-self.last_refresh>1.5:
             self.state='waiting';self.message='Ожидание свежей карты препятствий';return np.zeros(3)
         if not self.costmap.free(data.qpos[:2]):self.cancel('Препятствие слишком близко');return np.zeros(3)
-        command,state=self.follower.command(data.qpos[:2],yaw,self.costmap,reference_heading)
+        command,state=self.follower.command(data.qpos[:2],yaw,self.costmap,reference_heading,float(np.linalg.norm(data.qvel[:2])))
         if state=='blocked':
             if self.replans>=2:self.cancel('Проход перекрыт');return np.zeros(3)
             self.replans+=1;self.generation+=1;self.state='planning';self.message='Препятствие: перестраиваю маршрут'
@@ -142,7 +164,7 @@ class Autopilot:
                 if now-self.arrival_since>.6:self.active=False;self.state='arrived';self.message='Цель достигнута'
             else:self.arrival_since=None
             return command
-        self.state=state;self.message='Поворачиваюсь' if state=='turning' else 'Иду по маршруту'
+        self.state=state;self.message='Поворачиваюсь' if state=='turning' else ('Бегу по маршруту' if self.speed_mode==2 else 'Иду по маршруту')
         if state=='turning':
             if self.turn_since is None:self.turn_since=now
             if now-self.turn_since>20:self.cancel('Не удалось завершить поворот')
@@ -158,7 +180,7 @@ class Autopilot:
 
     def status(self):
         return dict(enabled=True,active=self.active,state=self.state,message=self.message,
-                    goal=None if self.goal is None else self.goal.tolist(),path=np.asarray(self.path).tolist(),
+                    speed_mode=self.speed_mode,max_speed_m_s=self.max_speed,goal=None if self.goal is None else self.goal.tolist(),path=np.asarray(self.path).tolist(),
                     request_id=self.request_id,replans=self.replans,**self.info)
 
     def close(self):self.pool.shutdown(wait=True,cancel_futures=True)

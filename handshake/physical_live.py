@@ -174,11 +174,12 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                             autopilot.cancel();navigation.set_command([0,0,0],now);manual_command[:]=0;manual_received=now
                         elif tracker.fallen or tracker.data.qpos[2]<.6:
                             autopilot.cancel('Сначала восстанови робота через RESET ROBOT')
-                        elif navigation.mode!=1:
-                            autopilot.cancel('Для автопилота включи WALK')
+                        elif navigation.mode not in (1,2):
+                            autopilot.cancel('Для автопилота включи WALK или RUN')
                         elif carry_mode:
-                            autopilot.cancel('Для автопилота включи WALK: NORMAL')
+                            autopilot.cancel('Для автопилота нужен NORMAL без CARRY')
                         else:
+                            autopilot.set_speed_mode(navigation.mode,navigation.max_run_speed)
                             autopilot.request(goal,tracker.data,now,last_autopilot_stamp)
                             manual_command[:]=0;manual_received=now;navigation.set_command([0,0,0],now)
                         autopilot.request_id=last_autopilot_stamp
@@ -216,6 +217,11 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                                 elif nav_upper is not None:nav_upper.set_enabled(carry_mode,tracker.data.time)
                             elif navigation is not None:nav_upper=None
                         continue
+                    if raw[:4]==b'G1SP' and len(raw)==8 and navigation is not None:
+                        value=struct.unpack_from('<f',raw,4)[0]
+                        if navigation.set_run_speed(value) and autopilot is not None:
+                            autopilot.set_speed_mode(2 if navigation.mode==2 else 1,navigation.max_run_speed)
+                        continue
                     if raw[:4]==b'G1HD' and len(raw)==16:
                         yaw,pitch,enabled=struct.unpack_from('<fff',raw,4)
                         head_steering.update(yaw,enabled==1.,now,pitch)
@@ -234,7 +240,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                         continue
                     if raw[:4]==b'G1NM' and len(raw)==8 and navigation is not None:
                         requested=struct.unpack_from('<I',raw,4)[0]
-                        if autopilot is not None and autopilot.active and requested!=1:
+                        if autopilot is not None and autopilot.active and requested not in (1,2):
                             autopilot.cancel('Смена режима движения');navigation.set_command([0,0,0],now)
                         if requested in (1,2):
                             if navigation.mode==0:
@@ -247,6 +253,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                                     from .sonic_navigation import NavigationUpperBody
                                     nav_upper=NavigationUpperBody(navigation,q)
                             navigation.mode=requested;nav_exit=False;nav_blocked=None
+                            if autopilot is not None:autopilot.set_speed_mode(requested,navigation.max_run_speed)
                         elif requested==0:
                             nav_blocked=None
                             if paused:navigation.mode=0;nav_exit=False
@@ -339,7 +346,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                         tracker.step(pose_source or buffer,target_time);status='RECORDED TEST' if mode=='recorded_test' else 'PHYSICS LIVE'
                 if nav_blocked and navigation.mode==0:status=nav_blocked
                 if bar is not None:bar.update(tracker.data)
-                with lock:snapshot.update(bar=bar.state() if bar else None,mocap_pos=tracker.data.mocap_pos.copy(),mocap_quat=tracker.data.mocap_quat.copy(),q=tracker.data.qpos.copy(),state=status,frames=tracker.frames,fallen=tracker.fallen,hz=hz,
+                with lock:snapshot.update(speed_m_s=float(np.linalg.norm(tracker.data.qvel[:2])),bar=bar.state() if bar else None,mocap_pos=tracker.data.mocap_pos.copy(),mocap_quat=tracker.data.mocap_quat.copy(),q=tracker.data.qpos.copy(),state=status,frames=tracker.frames,fallen=tracker.fallen,hz=hz,
                                           delay=effective_delay,minimum_delay=clock.minimum_delay,paused=paused,carry_mode=carry_mode,head_view=head_view)
             if now-last_report>=1:
                 hz=(tracker.frames-last_frames)/(now-last_report)
@@ -355,7 +362,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                     effective_delay_p95_s=float(np.percentile(delays,95)) if delays else None,
                     extended_delay_ticks=extended_ticks,control_ticks=control_ticks,
                     physics_hz=hz,step_stages_median_ms=np.median(tracker.stage_timings,axis=0).tolist() if getattr(tracker,'stage_timings',None) else None,inference_median_ms=float(np.median(tracker.timings)) if tracker.timings else None,
-                    pose_xy=tracker.data.qpos[:2].tolist(),heading_rad=float(robot_yaw),world='district' if getattr(args,'district',False) else 'small',
+                    speed_m_s=float(np.linalg.norm(tracker.data.qvel[:2])),run_speed_limit_m_s=navigation.max_run_speed if navigation else None,pose_xy=tracker.data.qpos[:2].tolist(),heading_rad=float(robot_yaw),world='district' if getattr(args,'district',False) else 'small',
                     root_xy_drift_m=float(np.linalg.norm(tracker.data.qpos[:2]-tracker.origin)) if tracker.ready else None)
                 Path(getattr(args,'status_file','/tmp/g1_physics_live.json')).write_text(json.dumps(state)+'\n');print(json.dumps(state),flush=True)
                 last_report=now;last_frames=tracker.frames
@@ -378,7 +385,7 @@ def main():
     p.add_argument('--backend',choices=['protomotions','twist2','sonic'],default='sonic')
     p.add_argument('--scene',type=Path,help='MolmoSpaces house MJCF; optional isolated world')
     p.add_argument('--second-house',action='store_true')
-    p.add_argument('--autopilot',action='store_true',help='A* goals and pure-pursuit commands; flat ground, WALK NORMAL')
+    p.add_argument('--autopilot',action='store_true',help='A* goals and regulated pure pursuit; flat ground, WALK/RUN NORMAL')
     p.add_argument('--crowd',action='store_true',help='Physical SONIC residents and labelled motion performers; requires district')
     p.add_argument('--district',action='store_true',help='Expanded sourced district; requires district_assets cache')
     p.add_argument('--physics-dt',type=float,default=.001)
@@ -475,6 +482,8 @@ def main():
                     if command[1] in (0.,1.):
                         sock.sendto(b'G1RW' if command[1]==1 else b'G1RP',('127.0.0.1',args.port))
                     continue
+                if command[0]==13:
+                    sock.sendto(struct.pack('<4sf',b'G1SP',command[1]),('127.0.0.1',args.port));continue
                 if command[0]==9:
                     sock.sendto(b'G1HC',('127.0.0.1',args.port));continue
                 if command[0]==5:
@@ -505,7 +514,7 @@ def main():
                 delay_text=f'{state["delay"]*1000:.0f}ms' if state['delay'] is not None else '--'
                 control_text=('CARRY + LIVE ARMS' if state.get('carry_mode') else 'NORMAL GAIT') if status in ('WALK','RUN','STOPPING FOR POSE','STOPPED: WAITING FOR POSE') else f'{args.backend} | delay {delay_text} (min {state["minimum_delay"]*1000:.0f})'
                 for label,y in [(status,34),(control_text,60),
-                                (f'Physics {state["hz"]:.0f}Hz | step {state["frames"]}',85)]:
+                                (f'{state["hz"]:.0f}Hz | {state.get("speed_m_s",0):.2f}m/s | step {state["frames"]}',85)]:
                     cv2.putText(frame,label,(12,y),cv2.FONT_HERSHEY_SIMPLEX,.48,color,1,cv2.LINE_AA)
                 writer.write(frame);last_render=now
                 if fpv_renderer is not None and now-last_fpv>=1/args.fpv_fps:
