@@ -34,6 +34,7 @@ def main():
     ap.add_argument('--quest',action='store_true',help='match Quest UDP by host receive timestamps')
     ap.add_argument('--record',action='store_true',help='record immediately, including a bounded smoke run')
     ap.add_argument('--preview-fps',type=float,default=15,help='desktop preview rate; tracking remains at camera rate')
+    ap.add_argument('--walk-pose-fps',type=float,default=0,help='reduce unused camera inference only in NORMAL locomotion; 0 disables')
     ap.add_argument('--full-body-port',type=int,default=0,help='optional separate full-body worker input; does not replace the arm stream')
     args=ap.parse_args()
     fab_model=None
@@ -104,6 +105,8 @@ def main():
         align=rs.align(rs.stream.color)
         box=np.array([0,0,640,480],np.float32)
         print('C: select person, R: record, F: fullscreen, Q: exit',flush=True)
+        from .camera_budget import CameraBudget
+        budget=CameraBudget();last_inference=-float('inf');cached_persons=[];elapsed=0.
         fps_start=time.perf_counter()
         while not args.frames or n<args.frames:
             frames=align.process(pipeline.wait_for_frames())
@@ -114,15 +117,17 @@ def main():
             raw_image=image.copy() if recording else None
             tick=time.perf_counter()
             preview_due=tick-last_preview>=1/args.preview_fps
-            persons=model.predict(cv2.cvtColor(image,cv2.COLOR_BGR2RGB),box[None],
-                                  timestamp=tick)
-            elapsed=(time.perf_counter()-tick)*1000
-            times.append(elapsed); n+=1
+            reduced_rate=budget.rate(tick,recording,args.walk_pose_fps)
+            inferred=not reduced_rate or tick-last_inference>=1/reduced_rate
+            if inferred:
+                cached_persons=model.predict(cv2.cvtColor(image,cv2.COLOR_BGR2RGB),box[None],timestamp=tick)
+                elapsed=(time.perf_counter()-tick)*1000;times.append(elapsed);last_inference=tick
+            persons=cached_persons;n+=1
             quest_row=quest.nearest(capture_ns) if quest else None
             matched+=quest_row is not None
             if persons:
                 p=persons[0]
-                if quest_row is not None:
+                if inferred and quest_row is not None:
                     payload=np.concatenate([quest_row[3],p.joints_3d_cam.reshape(-1)]).astype('<f4')
                     sock.sendto(struct.pack('<Q',capture_ns)+payload.tobytes(),('127.0.0.1',15557))
                     if args.full_body_port:
@@ -131,7 +136,7 @@ def main():
                 frame=np.zeros((33,5),np.float32)
                 frame[:,3:]=1
                 for dst,src in MAP.items():frame[dst,:3]=xyz[src]
-                sock.sendto(frame.astype('<f4').tobytes(),('127.0.0.1',15556))
+                if inferred:sock.sendto(frame.astype('<f4').tobytes(),('127.0.0.1',15556))
                 pts=p.joints_2d.astype(int)
                 for a,b in SKELETON_EDGES:
                     cv2.line(image,tuple(pts[a]),tuple(pts[b]),(70,240,120),2)
@@ -146,7 +151,7 @@ def main():
                         text_value=f'{label} {np.median(samples):.2f}m' if valid else f'{label} depth invalid'
                         cv2.circle(image,(x,y),8,color_value,2)
                         cv2.putText(image,text_value,(x+10,y),cv2.FONT_HERSHEY_SIMPLEX,.45,color_value,1)
-                if preview_due:
+                if preview_due and inferred:
                     canvas=draw_skeleton(xyz,SKELETON_EDGES)
                     cv2.imshow('InstantHMR human skeleton',canvas)
                 if recording:
@@ -158,7 +163,7 @@ def main():
                         str(color.get_frame_timestamp_domain()),raw_image,box.copy()))
             cv2.rectangle(image,tuple(box[:2].astype(int)),tuple(box[2:].astype(int)),(255,180,50),2)
             model_label='FAB-L' if args.backend=='fab-l' else f'{args.model} fit{args.fit}'
-            text=f'{model_label} | {elapsed:.1f} ms model | C select | R record'
+            text=(f'WALK NORMAL | camera pose {reduced_rate:.0f}Hz | R full-rate record' if reduced_rate else f'{model_label} | {elapsed:.1f} ms model | C select | R record')
             cv2.putText(image,text,(8,25),cv2.FONT_HERSHEY_SIMPLEX,.5,(255,255,255),1)
             if quest:
                 sync_text=(f'Quest delta={(quest_row[0]-capture_ns)/1e6:+.1f}ms'

@@ -253,3 +253,19 @@ and scalar future-pose sampling. Dual-render 15 s smoke measured median 49.6 Hz
 physics after warm-up. Unit/integration selection: 34 passed, 2 browser skips;
 actual Chrome browser selection: 2 passed. Interactive wearer review is pending.
 No recordings, checkpoint, generated mesh, APK or video added to Git.
+
+Full session follow-up: verified D415 capture, IK workers, fresh map and all
+three Quest TCP feeds with decoder acknowledgements. The worktree now reuses
+private calibration from a local shared cache and checks it before startup.
+Unrestricted FAB reduced physical update rate to ~24 Hz; fresh NORMAL-only
+camera scheduling raised it to ~39 Hz with 25 FPS world views. Recording,
+CARRY and POSE always retain full camera processing. Cached predictions are
+never retransmitted as fresh tracking. Added scheduling regression test.
+
+Rejected 2 Hz camera / 20 FPS view preset after ~37 Hz full-stack smoke;
+retained measured ~39 Hz 5 Hz / 25 FPS configuration. Standalone ~50 Hz must
+not be reported as full-stack performance. Final selected test suite:
+35 passed, 2 browser skips; separate Chrome gates: 2 passed.
+Video: 40 s, 1280x720, 30 FPS, all 1200 frames decoded and contact sheet
+visually inspected. ffmpeg-skill CLI was unavailable with system ffprobe 4.4;
+used full OpenCV decode for verification. Video rendering used imageio's FFmpeg 7.
