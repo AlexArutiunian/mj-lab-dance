@@ -15,6 +15,7 @@ SLUGS = ('bar-counter','bar-stool','dining-table','dining-chair','train-wagon',
          '1970s-sedan','revolving-door','entrance-turnstile','sliding-door',
          'door','saloon-doors','workbench','industrial-control-panel','electrical-cabinet')
 ROOT = Path.home()/'.cache/g1-world/external'
+ASSET_REVISION = 2
 
 
 def numbers(x):return ' '.join(f'{v:.8g}' for v in x)
@@ -30,6 +31,7 @@ def convert(slug,root=ROOT):
     source=root/(slug+'.glb');out=root/'mjcf'/slug;out.mkdir(parents=True,exist_ok=True)
     scene=trimesh.load(source,force='scene')
     xml=ET.Element('mujoco',model=slug);ET.SubElement(xml,'compiler',angle='radian')
+    custom=ET.SubElement(xml,'custom');ET.SubElement(custom,'numeric',name='g1_collision_revision',data=str(ASSET_REVISION))
     assets=ET.SubElement(xml,'asset');world=ET.SubElement(xml,'worldbody')
     base=ET.SubElement(world,'body',name='base');groups={}
     rotation=np.array([[1,0,0],[0,0,-1],[0,1,0]])
@@ -54,7 +56,7 @@ def convert(slug,root=ROOT):
         # those assembly pairs, retaining contacts with robot and other objects.
         contact=ET.SubElement(xml,'contact')
         for group in groups:ET.SubElement(contact,'exclude',body1='base',body2=group)
-    bounds=[]
+    bounds=[];door_vertices=[]
     for index,node in enumerate(scene.graph.nodes_geometry):
         transform,geometry=scene.graph[node];mesh=scene.geometry[geometry].copy();mesh.apply_transform(transform)
         mesh.vertices=np.asarray(mesh.vertices)@rotation.T
@@ -72,6 +74,7 @@ def convert(slug,root=ROOT):
             elif 'sliding_door_r' in node:group='door_r'
         parent,pivot=groups.get(group,(base,np.zeros(3)))
         mesh.vertices-=pivot
+        if slug=="door" and group=="leaf":door_vertices.append(np.asarray(mesh.vertices).copy())
         name=f'part_{index}';mesh_path=out/(name+'.obj')
         mesh_path.write_text(trimesh.exchange.obj.export_obj(mesh,include_texture=False))
         ET.SubElement(assets,'mesh',name=name,file=str(mesh_path),inertia='shell')
@@ -91,6 +94,7 @@ def convert(slug,root=ROOT):
     if slug=='door':
         for x in [-.472,.472]:box(base,f'jamb{x}',[x,0,1.02],[.03,.055,1.02])
         box(base,'header',[0,0,2.04],[.5,.055,.03]);box(groups['leaf'][0],'leaf_collision',[.435,0,1],[.435,.028,.99],8)
+        add_door_handles(groups['leaf'][0],np.concatenate(door_vertices))
     elif slug=='sliding-door':
         for x in [-.53,.53]:box(base,f'jamb{x}',[x,0,1.12],[.03,.06,1.12])
         box(base,'header',[0,0,2.23],[.56,.06,.03]);box(base,'fixed_panel',[.23,.03,1.12],[.22,.012,1.005])
@@ -134,6 +138,22 @@ def convert(slug,root=ROOT):
         box(base,'collision',(lo+hi)/2,np.maximum((hi-lo)/2,.01),20)
     path=out/'model.xml';ET.indent(xml);ET.ElementTree(xml).write(path,encoding='unicode')
     return path
+
+
+def add_door_handles(leaf,vertices):
+    """Capsule contact geometry from the pinned source lever's protruding vertices.
+
+    The source decorative mesh includes both levers, but a slab proxy does not.
+    Keep actual visible lever depth and height instead of a handle-sized box.
+    """
+    for side,name in [(-1,'front'),(1,'back')]:
+        selected=vertices[(side*vertices[:,1]>.05)&(vertices[:,0]>.6)&(vertices[:,2]>.7)&(vertices[:,2]<1.4)]
+        if len(selected)<10:raise ValueError('Source door handle geometry changed')
+        lo=selected.min(0);hi=selected.max(0);radius=float(np.clip((hi[2]-lo[2])/2,.008,.012))
+        depth=side*(np.max(side*selected[:,1])-radius*.75);height=(lo[2]+hi[2])/2;stem=hi[0]-radius
+        for part,start,end in [('lever',[lo[0]+radius,depth,height],[stem,depth,height]),('stem',[stem,side*.025,height],[stem,depth,height])]:
+            ET.SubElement(leaf,'geom',name=f'handle_{name}_{part}',type='capsule',fromto=numbers([*start,*end]),size=str(radius),mass='.035',
+                          group='3',contype='1',conaffinity='15',friction='1.1 .005 .0001')
 
 
 def main():

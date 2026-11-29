@@ -4,18 +4,26 @@ import json
 import xml.etree.ElementTree as ET
 import mujoco
 import numpy as np
-from .district_assets import ROOT,box,numbers
+from .district_assets import ROOT,box,numbers,convert,ASSET_REVISION
 from .district_layout import EXTRA_HOUSES,VENUES,FREIGHT,CAR_PARKS
 
 
 def scaled_asset(slug,scale=(1,1,1)):
-    root=ET.parse(ROOT/'mjcf'/slug/'model.xml').getroot();s=np.asarray(scale)
+    path=ROOT/'mjcf'/slug/'model.xml'
+    root=ET.parse(path).getroot()
+    revision=root.find("custom/numeric[@name='g1_collision_revision']")
+    if slug=='door' and (revision is None or int(revision.get('data','0'))<ASSET_REVISION):
+        root=ET.parse(convert(slug)).getroot()
+    s=np.asarray(scale)
     for mesh in root.findall('asset/mesh'):mesh.set('scale',numbers(s))
     for body in root.findall('.//body'):
         if body.get('pos'):body.set('pos',numbers(np.fromstring(body.get('pos'),sep=' ')*s))
     for geom in root.findall('.//geom'):
         if geom.get('pos'):geom.set('pos',numbers(np.fromstring(geom.get('pos'),sep=' ')*s))
         if geom.get('type')=='box':geom.set('size',numbers(np.fromstring(geom.get('size'),sep=' ')*s))
+        elif geom.get('type')=='capsule' and geom.get('fromto'):
+            geom.set('fromto',numbers((np.fromstring(geom.get('fromto'),sep=' ').reshape(2,3)*s).ravel()))
+            geom.set('size',str(float(geom.get('size'))*max(s)))
     for joint in root.findall('.//joint'):
         if joint.get('type')=='slide':
             axis=np.fromstring(joint.get('axis'),sep=' ');factor=np.linalg.norm(axis*s)
@@ -84,8 +92,11 @@ def add_district(spec,scene_path):
         if cursor<y+hy:solid(name+'_front_end',[x+hx,(cursor+y+hy)/2,1.5],[.09,(y+hy-cursor)/2,1.5])
         info['zones'][name]={'center':[x,y],'half':half}
     room('restaurant',VENUES['restaurant']['center'],VENUES['restaurant']['half'],VENUES['restaurant']['openings'])
-    attach('door','restaurant_door',[-8,4,0],np.pi/2,scale=(1.4,1,1.25))
+    attach('door','restaurant_door',[-8,4,0],np.pi/2,scale=(1.4,1,1))
     next(j for j in spec.joints if j.name=='restaurant_door_leaf_joint').range=[-1.8,0]
+    solid('restaurant_door_transom',[-8,4,2.32],[.09,.675,.247])
+    label('restaurant_pull','PULL / НА СЕБЯ',[-7.85,4,2.33])
+    label('restaurant_push','PUSH / ОТ СЕБЯ',[-8.15,4,2.33],np.pi)
     label('restaurant','CAFE / BAR',[-7.85,4,3.2])
     # Three sourced counter modules, lowered to a reachable 0.98m service height.
     for i,y in enumerate([1.8,3.4,5.]):attach('bar-counter',f'bar{i}',[-17.3,y,0],np.pi/2,scale=(1,1,.8))
