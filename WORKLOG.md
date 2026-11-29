@@ -312,3 +312,12 @@ no capture models or simulation started. OBS 30.2.3 loaded all scenes at
 1080p30 and reported NVENC. Two isolated unit tests pass; Chrome checked
 all layouts, loaded JPEG placeholders and found no JS errors or overflow.
 YouTube authentication, live delivery, sound and concurrent-load FPS pending.
+
+OBS live network follow-up: router DNS failed for YouTube; runtime Ethernet
+DNS switched to 1.1.1.1. Direct 3500 and 2000 kbps still stalled. Added local
+HTTP CONNECT / verified TLS tunnel, automatically launched for the configured
+loopback service, and dynamic bitrate. Actual YouTube RTMP handshake passed.
+OBS measured 65.23 s / 1957 frames with zero frame drops, but congestion became
+nonzero and adaptation later reduced bitrate to 900 kbps. Picture detail is
+therefore limited by the connection; no claim of sustained 3500 kbps quality.
+Profile preservation and stale-frame tests pass. No video recording started.

@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import time
 import urllib.request
@@ -24,8 +25,8 @@ Name=G1 YouTube
 [Video]
 BaseCX=1920
 BaseCY=1080
-OutputCX=1920
-OutputCY=1080
+OutputCX=1280
+OutputCY=720
 FPSType=0
 FPSCommon=30
 ScaleType=bicubic
@@ -35,11 +36,12 @@ ColorRange=Partial
 [Output]
 Mode=Simple
 Reconnect=true
+DynamicBitrate=true
 RetryDelay=2
 MaxRetries=25
 [SimpleOutput]
 StreamEncoder=nvenc
-VBitrate=8000
+VBitrate=2000
 ABitrate=160
 UseAdvanced=true
 NVENCPreset2=p4
@@ -91,6 +93,18 @@ def main():
     prepare(Path.home() / '.config/obs-studio')
     python = Path.home() / '.venvs/fab-l/bin/python'
     relay = None
+    tunnel = None
+    service_path = Path.home() / '.config/obs-studio/basic/profiles/G1_YouTube/service.json'
+    service = json.loads(service_path.read_text())
+    if service.get('settings', {}).get('server') == 'rtmp://127.0.0.1:19350/live2':
+        try:
+            with socket.create_connection(('127.0.0.1', 19350), timeout=1):
+                pass
+        except OSError:
+            tunnel = subprocess.Popen([os.sys.executable, '-m', 'handshake.stream_tunnel'], cwd=ROOT)
+            time.sleep(.3)
+            if tunnel.poll() is not None:
+                raise SystemExit('Не удалось открыть локальный туннель YouTube')
     try:
         try:
             with urllib.request.urlopen('http://127.0.0.1:8770/health', timeout=2) as response:
@@ -112,6 +126,9 @@ def main():
         env.setdefault('DISPLAY', ':0')
         subprocess.run(['obs', '--profile', 'G1 YouTube', '--collection', 'G1 Live', '--scene', SCENES[0][0], '--disable-shutdown-check'], env=env, check=True)
     finally:
+        if tunnel is not None:
+            tunnel.terminate()
+            tunnel.wait(timeout=5)
         if relay is not None:
             relay.terminate()
             relay.wait(timeout=5)

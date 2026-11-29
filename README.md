@@ -1,6 +1,6 @@
 # WearBench-G1
 
-OBS и YouTube: [сцены, запуск и подключение эфира](handshake/OBS_RU.md).
+OBS и YouTube: [сцены, запуск, адаптация битрейта и передача через прокси](handshake/OBS_RU.md).
 
 Жители квартала, ринг, спортзал и студия: [запуск и ограничения](handshake/LIVING_DISTRICT_RU.md).
 

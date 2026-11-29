@@ -30,7 +30,9 @@ class ObsTests(unittest.TestCase):
             self.assertEqual(service.read_text(), 'private-local-auth')
             self.assertEqual(scenes.read_text(), 'preserve-custom-layout')
             self.assertIn('RecordWhenStreaming=false', (base / 'global.ini').read_text())
-            self.assertIn('RecRB=false', (base / 'basic/profiles/G1_YouTube/basic.ini').read_text())
+            ini = (base / 'basic/profiles/G1_YouTube/basic.ini').read_text()
+            for setting in ('RecRB=false', 'VBitrate=2000', 'OutputCX=1280', 'DynamicBitrate=true'):
+                self.assertIn(setting, ini)
 
     def test_rgb_encoding_and_stale_source_placeholder(self):
         with tempfile.TemporaryDirectory() as directory:

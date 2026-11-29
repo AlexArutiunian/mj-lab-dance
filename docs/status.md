@@ -1,5 +1,12 @@
 # Project status
 
+2026-11-29 streaming follow-up: direct YouTube RTMPS had DNS failures and
+connection stalls. Added loopback RTMP to verified TLS through the existing
+local HTTP CONNECT proxy, plus 720p30 and dynamic bitrate. Live OBS measured
+65.23 s / 1957 frames with zero network, render and encode drops; congestion
+was nonzero and bitrate adaptation continued. This is not a bandwidth guarantee.
+Local recording remains off. See [OBS notes](../handshake/OBS_RU.md).
+
 2026-11-29: added isolated OBS profile and three browser scenes via `sh stream.sh`.
 OBS loaded 1080p30 and NVENC; browser layouts and synthetic RGB/stale-source
 checks passed. Simulation remains stopped. Live YouTube delivery, audio and
