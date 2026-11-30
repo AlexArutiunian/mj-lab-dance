@@ -403,3 +403,10 @@ perf_npc_followup. Other user's exports/workloads not stopped.
 Final render/camera-transition build could not start: ADB Quest offline,
 supervisor exits before children. Final cadence FPS not measured. Previous
 28..30 Hz result is from the preceding thread-limit/camera-suspension build.
+
+USB reconnect follow-up: Quest USB and Wi-Fi visible; final build launched,
+player position/yaw restored, normal WALK resumed. Twelve live timing
+samples saved in perf_npc_followup/after_usb_samples.json; last three
+33.72, 40.30, 38.60 control Hz (0.67..0.81x), physics ~13.8 ms and crowd
+~8.5 ms. All 19 NPCs retained. Full realtime remains unresolved. Session
+left running for operator testing; XR image quality not human-validated.

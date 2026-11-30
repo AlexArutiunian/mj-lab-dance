@@ -401,5 +401,6 @@ Flat-ground speed sweep and three finite physical RUN routes passed without
 falls/warnings; highest useful tested command is 2.8 m/s, achieved ~2.15 m/s.
 See [controls, software limits and measurements](../handshake/AUTOPILOT_RU.md#бег-и-выбор-скорости).
 
-Final render-cadence build not live-validated: Quest became ADB offline;
-supervisor exited before launching children. No active session remains.
+After USB reconnect, final render-cadence build launched successfully.
+Late live samples: 33.7..40.3 control Hz (0.67..0.81x). Full realtime is
+still not reached. Session left running with all 19 NPCs.
