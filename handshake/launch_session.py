@@ -37,7 +37,7 @@ def main():
         from .extra_npcs import enabled,selected_residents
         from .prepare_npc_policies import ROOT as NPC_POLICIES
         if enabled():
-            kinds=sorted({r.robot for r in selected_residents()})
+            kinds=sorted({r.robot for r in selected_residents()}|{'go2'})
             paths += [str(NPC_POLICIES/kind/file) for kind in kinds for file in ('policy.pt','config.yaml')]
             paths += [str(NPC_POLICIES/'h1/robot.xml'),str(NPC_POLICIES/'lite3/robot.xml'),str(NPC_POLICIES/'go2_backflip/policy.onnx'),str(NPC_POLICIES/'go2_backflip/source.xml')]
             paths += [str(NPC_POLICIES/kind/'base.yaml') for kind in kinds if kind!='h1']
@@ -49,6 +49,8 @@ def main():
     if dependency.returncode:
         raise SystemExit('Нужна зависимость автопилота: /home/al/.venvs/fab-l/bin/python -m pip install -r handshake/requirements-autopilot.txt')
     apk = ROOT / 'handshake_runs/checkpoints/20261129-quest-menu/G1Teleop.apk'
+    latest_apk=ROOT/'handshake_runs/checkpoints/20261130-video-reconnect/G1Teleop.apk'
+    if latest_apk.exists():apk=latest_apk
     if apk.exists():
         from .quest_apk import validate_dashboard_apk
         validate_dashboard_apk(apk)

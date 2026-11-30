@@ -1,5 +1,14 @@
 # Project status
 
+2026-11-30 end-of-day, UNTESTED latest changes: four Go2 acrobat lanes with
+a flip/walk-home/rest cycle replace three patrols (full total remains 19).
+Map destination sidebar replaces overlapping permanent labels; gaze uses
+sidebar rows. Native TCP peer idle timeout added, APK built but not installed.
+Auxiliary third-person render restored to 25 fps. Map hot-reload failure
+should no longer kill physics. No tests/simulation/Quest launches after the
+explicit stop request. Session stopped; validation deferred to tomorrow.
+Details: [next-run notes](../handshake/NPC_CPU_RU.md).
+
 2026-11-30 live performance regression: original full-city run measured
 6..7 control Hz, crowd update ~103 ms. Single-thread library pools plus
 unused-camera suspension improved a live probe to 28..30 Hz, crowd 11..12 ms.

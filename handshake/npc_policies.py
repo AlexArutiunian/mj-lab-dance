@@ -39,7 +39,7 @@ def isolated_model(kind,timestep=.002):
 
 
 class CpuPolicy:
-    def __init__(self,kind,model,data,prefix=''):
+    def __init__(self,kind,model,data,prefix='',root_name_override=None):
         import torch
         torch.set_num_threads(1)
         self.torch=torch;self.kind=kind;self.model=model;self.data=data
@@ -54,7 +54,7 @@ class CpuPolicy:
             names=[el.get('name') for el in robot_xml(kind).findall('.//joint') if el.get('name') and el.get('type')!='free']
             self.default=np.array(config['default_angles']);self.kp=np.array(config['kps']);self.kd=np.array(config['kds']);self.scale=config['action_scale'];self.effort=np.array([200,200,200,300,40]*2)
         else:raise ValueError(kind)
-        self.root_body=model.body(prefix+root_name).id
+        self.root_body=model.body(prefix+(root_name_override or root_name)).id
         free=int(model.body_jntadr[self.root_body]);assert model.jnt_type[free]==mujoco.mjtJoint.mjJNT_FREE
         self.root_q=int(model.jnt_qposadr[free]);self.root_v=int(model.jnt_dofadr[free])
         if kind=='go2w':names=[n.replace('_foot_joint','_wheel_joint') for n in names]
@@ -70,9 +70,11 @@ class CpuPolicy:
         self.last=np.zeros(len(names));self.target=self.default.copy();self.velocity_target=np.zeros(len(names));self.reset()
     def reset(self):
         self.data.qpos[self.qa]=self.default;self.data.qvel[self.va]=0
+        self.reset_feedback()
+        mujoco.mj_forward(self.model,self.data)
+    def reset_feedback(self):
         if self.kind=='h1':self.actor.reset_memory()
         self.last[:]=0;self.target=self.default.copy();self.velocity_target[:]=0;self.history=deque(maxlen=6)
-        mujoco.mj_forward(self.model,self.data)
     def observation(self,t,command=(.3,0,0)):
         d=self.data;quat=d.qpos[self.root_q+np.array([4,5,6,3])]
         gravity=Rotation.from_quat(quat).inv().apply([0,0,-1])

@@ -410,3 +410,24 @@ samples saved in perf_npc_followup/after_usb_samples.json; last three
 33.72, 40.30, 38.60 control Hz (0.67..0.81x), physics ~13.8 ms and crowd
 ~8.5 ms. All 19 NPCs retained. Full realtime remains unresolved. Session
 left running for operator testing; XR image quality not human-validated.
+
+
+2026-11-30 end-of-day changes, UNTESTED at operator request:
+User reported frozen third person; found live local shared-memory frames
+but repeated TCP10082 connect timeouts. Native ReadAll retried EAGAIN
+forever for blackholed peer, preventing accept of replacement sender.
+Added 2.5-second no-progress disconnect. APK build completed before user
+requested no further tests; saved new local checkpoint, not installed.
+Third-person render default restored 25 fps; camera inference suspension
+retained for unused NORMAL mode only. Map screenshot was visibly cluttered:
+permanent POI labels replaced by numbered points and 14-row sidebar;
+gaze metadata now uses disjoint sidebar rectangles. Static screenshot
+reviewed, not operator-validated. Hot-reload timeout now clears targets
+and retries rather than terminating physical session. Earlier in this
+edit an invalid page reload did terminate the running supervisor; it is
+now stopped, not silently left running.
+Four physical acrobat lanes with timed starts, learned flip -> learned
+walk-home -> rest/repeat. No qpos resets between attempts. Fallen/blocked
+actors stop. Three walking patrols replaced, preserving total19; compact
+keeps15. This new skill handoff is NOT tested, and no quality claim is made.
+No tests, simulation or Quest start after stop request. Save/push only.

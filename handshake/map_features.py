@@ -52,7 +52,7 @@ def build_features(scene_root=Path.home()/'.cache/g1-world/assets/scenes/proctho
         for i,y in enumerate([1.8,3.4,5.]):features.append(rectangle(-17.564,y-.78,-17.036,y+.78,kind='counter',name='Барная стойка'))
         if os.environ.get('G1_EXTRA_NPCS','1')=='1':
             point(-13,51,kind='poi',id='h2_exhibit',name='Экспонат H2',category='workshop',detail='Модель H2, без политики')
-            point(-4.7,-5,kind='poi',id='go2_stunt',name='Сальто Go2',category='gym',detail='Три физических попытки, запуск при взгляде вблизи')
+            point(-5,-12,kind='poi',id='go2_stunt',name='Акробатика Go2',category='gym',detail='4 дорожки: сальто, возврат пешком, повтор')
             point(0,71,kind='poi',id='robot_walk',name='H1 и робособаки',category='street',detail=('H1, B2, Go2W, Go2 и Lite3, физические политики' if os.environ.get('G1_NPC_POPULATION','full')=='full' else 'H1, Go2 и Lite3, физические политики'))
         point(-17.3,3.4,kind='bar',name='Барная стойка')
         x,y=FREIGHT;features.append(rectangle(x-1.632,y-5.55,x+1.632,y+5.55,kind='train',name='Грузовой вагон'))

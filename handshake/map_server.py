@@ -100,7 +100,7 @@ def main():
     try:
         if args.quest_host and not args.metadata_only:sender=subprocess.Popen(['bash',str(Path(__file__).with_name('run_quest_map.sh')),args.quest_host],start_new_session=True)
         if args.quest_feed:
-            from playwright.sync_api import sync_playwright
+            from playwright.sync_api import sync_playwright,Error as BrowserError
             from PIL import Image
             import numpy as np
             from .frame_transport import FrameWriter
@@ -115,7 +115,14 @@ def main():
                             tick=time.monotonic()
                             stamp=(WEB/'index.html').stat().st_mtime_ns
                             if stamp!=html_stamp:
-                                page.reload();page.wait_for_function('window.mapReady===true');html_stamp=stamp
+                                try:
+                                    page.reload();page.wait_for_function('window.mapReady===true',timeout=2000);html_stamp=stamp
+                                except BrowserError as error:
+                                    print('Map reload deferred:',error,flush=True)
+                                    if args.quest_host:
+                                        with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as meta:meta.sendto(map_target_packet([]),(args.quest_host,10088))
+                                    stop.wait(.5)
+                                    continue
                             if args.quest_host:
                                 state=read_state(args.status)
                                 data=page.evaluate('window.g1MapTargets ? window.g1MapTargets() : []') if state.get('fresh') and state.get('autopilot',{}).get('enabled') and not state.get('fallen') and state.get('navigation_mode') in (1,2) and not state.get('carry_mode') else []

@@ -38,10 +38,15 @@ class G1VideoPanel {
     OVRFW::VRMenuObject* panel_=nullptr;
     bool ReadAll(int client,unsigned char* data,size_t size) {
         size_t offset=0;
+        auto progress=NowMs();
         while(running_ && offset<size) {
             auto n=recv(client,data+offset,size-offset,0);
-            if(n>0)offset+=n;
-            else if(n<0 && (errno==EAGAIN || errno==EWOULDBLOCK || errno==EINTR))continue;
+            if(n>0){offset+=n;progress=NowMs();}
+            else if(n<0 && errno==EINTR)continue;
+            else if(n<0 && (errno==EAGAIN || errno==EWOULDBLOCK)){
+                // Drop a blackholed peer so a new sender can be accepted.
+                if(NowMs()-progress>2500)return false;
+            }
             else return false;
         }
         return offset==size;

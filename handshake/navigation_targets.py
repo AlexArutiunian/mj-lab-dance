@@ -11,7 +11,7 @@ def targets(features):
         if key in VENUES:
             zone=VENUES[key];goal=[zone['center'][0]+zone['half'][0]+1.5,zone['center'][1]]
         elif key=='station':goal=[-10.2,76]
-        elif key=='go2_stunt':goal=[-1,-5]
+        elif key=='go2_stunt':goal=[-1,-12]
         elif key=='robot_walk':goal=[0,71]
         elif key=='h2_exhibit':goal=[-6.5,48]
         elif key=='start':goal=[0,0]
