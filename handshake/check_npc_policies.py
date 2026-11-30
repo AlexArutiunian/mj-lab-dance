@@ -8,7 +8,7 @@ from .prepare_npc_policies import ROOT
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--seconds',type=float,default=5);p.add_argument('--dt',type=float,default=.002);p.add_argument('--out',type=Path,default=Path('handshake_runs/npc_cpu_checks.json'));a=p.parse_args();results=[]
-    for kind in ('h1','go2','go2_him','lite3'):
+    for kind in ('h1','go2','go2_him','lite3','b2','go2w'):
         m=isolated_model(kind,a.dt);d=mujoco.MjData(m);controller=CpuPolicy(kind,m,d)
         initial=d.qpos[:3].copy();minimum=initial[2];times=[];start=time.perf_counter()
         stride=round(.02/a.dt)

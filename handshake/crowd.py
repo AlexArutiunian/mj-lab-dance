@@ -112,6 +112,7 @@ class Crowd:
         tick=time.perf_counter();self.animate(t);self.boxing.prepare(t)
         if self.extra is not None:self.extra.prepare(t)
         positions=[self.data.qpos[:2]]+[self.data.qpos[row['controller'].root_q:row['controller'].root_q+2] for row in self.walkers]
+        if self.extra is not None:positions += [self.data.qpos[row['controller'].root_q:row['controller'].root_q+2] for row in self.extra.rows]
         for index,row in enumerate(self.walkers):
             c=row['controller'];r=row['resident'];nav=row['nav'];q=np.r_[self.data.qpos[c.root_q:c.root_q+7],self.data.qpos[c.body_q]]
             row['distance']+=float(np.linalg.norm(q[:2]-row['previous_xy']));row['previous_xy']=q[:2].copy()

@@ -359,3 +359,21 @@ at 50 Hz and reusable reference SLERP reduce repeated CPU work.
 No claim of full-city realtime: previous live rate remains 0.43..0.53x.
 Hind-leg stand checkpoints not confirmed, R1 not integrated.
 Reproduce: sh handshake/check_npcs_cpu.sh. Details: handshake/NPC_CPU_RU.md.
+
+
+2026-11-30 NPC expansion follow-up: B2 and wheeled Go2W with pinned RL SAR
+weights plus second Go2/Lite3 patrols. Full population 19 NPCs; compact 15.
+Wheel positions masked in observations, velocity-target PD for wheels,
+explicit foot-to-wheel joint-name mapping. Six isolated 15-second CPU
+rollouts pass. Eight walkers and three backflips pass shared 60-second
+floor test; warnings 0. Existing buildings/original G1s not in this test.
+Shared feed-forward actors and batch inference retain independent action
+and observation histories. H1 discovered to be recurrent: kept private
+actor/state per robot; reset_memory() now called on reset. Paired network
+gate seed 20261130, 30 frames each, max action error 6.68e-6. Vectorized PD
+matches scalar controls exactly; one benchmark .152 -> .021 ms for eight
+NPCs, not a city FPS measurement. Robot proximity checks vectorized and
+exclude loose objects. 40 targeted tests pass, 3 browser/map tests pass.
+All work CPU-only, nice15 and single threads, no GPU/render/Quest session.
+Reproduce: sh handshake/check_npcs_cpu.sh; longer shared scene command in
+handshake/NPC_CPU_RU.md. Full-city realtime remains unresolved.

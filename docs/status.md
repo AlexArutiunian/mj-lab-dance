@@ -1,5 +1,16 @@
 # Project status
 
+2026-11-30 NPC follow-up: added physical B2 and Go2W plus two more walking
+patrols, total 19 NPCs (14 physical, 5 decorative). Optional compact mode
+keeps 15. Six distinct walking policies passed 15-second CPU rollouts;
+eight walking NPCs plus three backflips passed 60 seconds in a shared
+small scene. No CUDA initialized. Shared feed-forward weights/batches,
+independent recurrent H1 actors with memory reset, vectorized PD and
+proximity checks. PD commands match scalar results; network action error
+at most 6.68e-6 in the paired gate. 40 targeted tests and 3 map/browser tests
+pass. Full district/Quest FPS remains unmeasured. Reproduction:
+[CPU NPC notes](../handshake/NPC_CPU_RU.md).
+
 2026-11-30: CPU-only expansion adds H1, two Go2 walking policies, Lite3 and
 a physical Go2 backflip actor; H2 is a static exhibit. Four walking actors
 and three consecutive backflips passed a 16-second shared small-scene test,

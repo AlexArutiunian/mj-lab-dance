@@ -8,6 +8,7 @@ export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 npc_python="${G1_NPC_PYTHON:-/home/al/.venvs/fab-l/bin/python}"
 nice -n 15 "$npc_python" -m handshake.prepare_npc_policies
+nice -n 15 "$npc_python" -m handshake.check_npc_batch
 nice -n 15 "$npc_python" -m handshake.check_npc_policies --seconds 5 --dt .004
 nice -n 15 "$npc_python" -m handshake.check_extra_npcs --seconds 16 --stunts
 nice -n 15 "$npc_python" -m handshake.check_backflip_cpu --attempts 3

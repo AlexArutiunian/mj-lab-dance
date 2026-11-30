@@ -33,7 +33,7 @@ def test_leaflet_browser_map_layers_location_buttons_and_heading(tmp_path):
     source=Path.home()/'.cache/g1-world/assets/scenes/procthor-10k-train/train_3.json'
     if not source.exists():pytest.skip('Local scene assets not installed')
     status=tmp_path/'status.json'
-    raw=dict(timestamp=time.monotonic(),pose_xy=[3,27],heading_rad=0,paused=False,crowd=dict(extra_residents=[dict(name='dog',robot='go2_him',xy=[1,74])]))
+    raw=dict(timestamp=time.monotonic(),pose_xy=[3,27],heading_rad=0,paused=False,crowd=dict(extra_residents=[dict(name='dog',robot='go2_him',xy=[1,74]),dict(name='big_dog',robot='b2',xy=[1,34]),dict(name='wheels',robot='go2w',xy=[-1,52])]))
     status.write_text(json.dumps(raw))
     server=create_server(0,build_features(),status);thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
     try:
@@ -47,6 +47,8 @@ def test_leaflet_browser_map_layers_location_buttons_and_heading(tmp_path):
                 assert page.evaluate('robot.getLatLng().lat')==27
                 assert page.evaluate('robot.getLatLng().lng')==3
                 assert page.evaluate("neighbours.dog.getTooltip().getContent()")=='Go2 · HIMLoco'
+                assert page.evaluate("neighbours.big_dog.getTooltip().getContent()")=='B2 · патруль'
+                assert page.evaluate("neighbours.wheels.getTooltip().getContent()")=='Go2W · колёсный курьер'
                 assert '90deg' in page.locator('.robot-arrow').get_attribute('style')
                 page.get_by_role('button',name='Кафе и бар',exact=True).click()
                 page.wait_for_function('Math.abs(g1Map.getCenter().lat-4)<.01 && Math.abs(g1Map.getCenter().lng+14)<.01')

@@ -34,12 +34,13 @@ def main():
     if os.environ.get('G1_WORLD','district')=='district' and os.environ.get('G1_CROWD','1')=='1':
         paths += [str(Path.home()/'.cache/g1-world/crowd'/f) for f in ['boxing.npz','boxing.onnx','boxing.json']]
     if os.environ.get('G1_WORLD','district')=='district' and os.environ.get('G1_CROWD','1')=='1':
-        from .extra_npcs import enabled
+        from .extra_npcs import enabled,selected_residents
         from .prepare_npc_policies import ROOT as NPC_POLICIES
         if enabled():
-            paths += [str(NPC_POLICIES/kind/file) for kind in ('h1','go2','go2_him','lite3') for file in ('policy.pt','config.yaml')]
+            kinds=sorted({r.robot for r in selected_residents()})
+            paths += [str(NPC_POLICIES/kind/file) for kind in kinds for file in ('policy.pt','config.yaml')]
             paths += [str(NPC_POLICIES/'h1/robot.xml'),str(NPC_POLICIES/'lite3/robot.xml'),str(NPC_POLICIES/'go2_backflip/policy.onnx'),str(NPC_POLICIES/'go2_backflip/source.xml')]
-            paths += [str(NPC_POLICIES/kind/'base.yaml') for kind in ('go2','go2_him','lite3')]
+            paths += [str(NPC_POLICIES/kind/'base.yaml') for kind in kinds if kind!='h1']
     paths.append(str(calibration))
     missing = [p for p in paths if not Path(p).exists()]
     if missing:

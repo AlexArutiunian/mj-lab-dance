@@ -4,6 +4,8 @@ import hashlib,json,urllib.request
 
 ROOT=Path.home()/'.cache/g1-world/npc-policies'
 POLICY_SHA256={
+ 'b2':'d4aeb84894acda40f64feadaaad25d2be2ed3b8593b695b148e28673dff21e44',
+ 'go2w':'eda0c490dfc75428fb6706d50924ebe2a91fca40ef21fae8747565699c81a2ac',
  'lite3':'c49c3ee560e0c39fe1f38e0bab02c833d7212d1be055fde75196c063bf9c1b8b',
  'h1':'44a0fbceb81f3877833ae9a398d039bea1759cb0d3c8188181013885f70589eb',
  'go2':'9f14cb95e74ac9e5e30954da0fc0c33eaa41e337852ebed19fcee869279ade0b',
@@ -35,6 +37,12 @@ SOURCES={
   'base.yaml':'policy/go2/base.yaml',
   'LICENSE':'LICENSE'}),
 }
+
+for _kind in ('b2','go2w'):
+    SOURCES[_kind]=('fan-ziqi/rl_sar','376d42c9b128f963ab08579762d5a216a976ce39',{
+        'policy.pt':f'policy/{_kind}/robot_lab/policy.pt',
+        'config.yaml':f'policy/{_kind}/robot_lab/config.yaml',
+        'base.yaml':f'policy/{_kind}/base.yaml', 'LICENSE':'LICENSE'})
 
 def prepare():
     manifest={}
