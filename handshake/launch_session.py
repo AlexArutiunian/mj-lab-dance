@@ -33,10 +33,17 @@ def main():
         paths += [str(Path.home()/f'.cache/g1-world/assets/scenes/procthor-10k-train/train_{i}_ceiling.xml') for i in (0,1,2)]
     if os.environ.get('G1_WORLD','district')=='district' and os.environ.get('G1_CROWD','1')=='1':
         paths += [str(Path.home()/'.cache/g1-world/crowd'/f) for f in ['boxing.npz','boxing.onnx','boxing.json']]
+    if os.environ.get('G1_WORLD','district')=='district' and os.environ.get('G1_CROWD','1')=='1':
+        from .extra_npcs import enabled
+        from .prepare_npc_policies import ROOT as NPC_POLICIES
+        if enabled():
+            paths += [str(NPC_POLICIES/kind/file) for kind in ('h1','go2','go2_him','lite3') for file in ('policy.pt','config.yaml')]
+            paths += [str(NPC_POLICIES/'h1/robot.xml'),str(NPC_POLICIES/'lite3/robot.xml'),str(NPC_POLICIES/'go2_backflip/policy.onnx'),str(NPC_POLICIES/'go2_backflip/source.xml')]
+            paths += [str(NPC_POLICIES/kind/'base.yaml') for kind in ('go2','go2_him','lite3')]
     paths.append(str(calibration))
     missing = [p for p in paths if not Path(p).exists()]
     if missing:
-        raise SystemExit('Не найдены зависимости. Для расширенного мира: bash handshake/prepare_district.sh\n' + '\n'.join(missing))
+        raise SystemExit('Не найдены зависимости. Ассеты: bash handshake/prepare_district.sh; политики NPC: python3 -m handshake.prepare_npc_policies\n' + '\n'.join(missing))
     dependency=subprocess.run([paths[0],'-c','import pathfinding'],capture_output=True,text=True)
     if dependency.returncode:
         raise SystemExit('Нужна зависимость автопилота: /home/al/.venvs/fab-l/bin/python -m pip install -r handshake/requirements-autopilot.txt')

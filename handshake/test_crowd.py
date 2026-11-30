@@ -29,6 +29,8 @@ def test_visual_resident_has_no_contact_and_world_fk_is_not_double_translated():
     c.fk=mujoco.MjModel.from_xml_string(ET.tostring(robot_root(),encoding='unicode'));c.fkd=mujoco.MjData(c.fk)
     c.fk_q=np.arange(7,36);c.hero=SimpleNamespace(default=np.zeros(29))
     bodies=np.arange(1,c.fk.nbody);ids=np.array([m.body_mocapid[m.body('npc_'+resident.name+'_'+c.fk.body(int(b)).name).id] for b in bodies])
+    from .visual_kinematics import VisualKinematics
+    c.visual_cache={id(None):VisualKinematics(c.fk,c.fk_q,lambda t:np.r_[0,0,.78,1,0,0,0,c.hero.default])}
     c.performers=[(resident,None,ids,bodies)];c.animate(0);mujoco.mj_forward(m,d)
     np.testing.assert_allclose(d.xpos[m.body('npc_'+resident.name+'_pelvis').id],[*resident.xy,.78],atol=1e-8)
 
@@ -59,6 +61,7 @@ def test_map_contains_enterable_gym_and_studio_targets():
     if not (Path.home()/'.cache/g1-world/assets/scenes/procthor-10k-train/train_3.json').exists():pytest.skip('Scene assets unavailable')
     goals={r['id']:r['goal'] for r in targets(build_features())}
     assert goals['gym']==[-6.5,-12] and goals['dance_studio']==[-6.5,94]
+    assert goals['robot_walk']==[0,71] and goals['h2_exhibit']==[-6.5,48]
 
 
 def test_attached_walkers_never_bring_another_floor():

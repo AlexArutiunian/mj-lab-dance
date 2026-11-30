@@ -343,3 +343,19 @@ policy candidate had zero paired qpos difference but CUDA 100-step timing
 probe did not help and was not adopted. Private diagnostic artifacts are
 in handshake_runs/perf_followup. Final Quest launch is waiting for hardware: no
 USB/ADB devices and no Wi-Fi response. Human FPV validation remains pending.
+
+
+2026-11-30 CPU NPC expansion: added pinned H1, Go2 Robot Lab/HIMLoco,
+Lite3 and Go2 backflip adapters, exact joint/actuator mapping, CPU-only
+policy loading, cache provenance and map markers. H2 static exhibit only.
+Five physical newcomers plus one exhibit bring NPC total to 15.
+check_npcs_cpu.sh passed: four isolated walking policies, 16-second shared
+scene with three consecutive physical backflips, three isolated backflips,
+asset invariance tests. No physical resets between flip attempts.
+38 targeted tests pass. GPU, camera, Quest and full city were not started.
+Mesh sharing reduces three-G1 MJB from 270.9 to 90.9 MB, unchanged model
+dimensions/masses; contact trajectory invariance tested. Decorative FK LRU
+at 50 Hz and reusable reference SLERP reduce repeated CPU work.
+No claim of full-city realtime: previous live rate remains 0.43..0.53x.
+Hind-leg stand checkpoints not confirmed, R1 not integrated.
+Reproduce: sh handshake/check_npcs_cpu.sh. Details: handshake/NPC_CPU_RU.md.

@@ -10,7 +10,9 @@ ROBOT=Path('/home/al/Github/GR00T-WholeBodyControl/gear_sonic/data/assets/robot_
 
 def robot_root():
     root=ET.parse(ROBOT).getroot()
-    root.find('compiler').set('meshdir',str((ROBOT.parent/'../meshes/g1').resolve()))
+    meshdir=(ROBOT.parent/'../meshes/g1').resolve()
+    root.find('compiler').set('meshdir',str(meshdir))
+    for mesh in root.findall('asset/mesh'):mesh.set('file',str(meshdir/mesh.get('file')))
     return root
 
 def add_residents(spec,residents=RESIDENTS):

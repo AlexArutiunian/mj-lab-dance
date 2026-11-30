@@ -110,18 +110,22 @@ def compose_world(robot_xml,scene_path,second_house=False,district=False,crowd=F
     if crowd:
         from .crowd_scene import add_residents
         district_info["residents"]=add_residents(spec)
+        from .extra_npcs import enabled,attach
+        if enabled():district_info["residents"]+=attach(spec)
     spec.visual.quality.shadowsize=2048
     spec.visual.map.znear=.01
     if district:spec.visual.map.zfar=300
     spec.visual.map.fogstart=100 if district else 20
     spec.visual.map.fogend=160 if district else 30
     # Keep simulation iteration/timestep/robot defaults from the original spec.
+    from .scene_assets import deduplicate_meshes
+    asset_optimization=deduplicate_meshes(spec)
     model=spec.compile()
     model.opt.enableflags |= int(mujoco.mjtEnableBit.mjENBL_SLEEP)
     model.opt.integrator=mujoco.mjtIntegrator.mjINT_IMPLICITFAST
     model.light_diffuse[:]*=.25
     model.light_ambient[:]=.01
-    return model,dict(source=str(Path(scene_path).absolute()),door_hinges=doors,houses=4 if district else (2 if second_house else 1),district=district_info)
+    return model,dict(source=str(Path(scene_path).absolute()),door_hinges=doors,houses=4 if district else (2 if second_house else 1),district=district_info,asset_optimization=asset_optimization)
 
 
 def configure_fpv(model):

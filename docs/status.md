@@ -1,5 +1,13 @@
 # Project status
 
+2026-11-30: CPU-only expansion adds H1, two Go2 walking policies, Lite3 and
+a physical Go2 backflip actor; H2 is a static exhibit. Four walking actors
+and three consecutive backflips passed a 16-second shared small-scene test,
+with zero MuJoCo warnings and no CUDA initialization. 38 targeted tests pass.
+Full-city FPS and Quest presentation remain untested; GPU was left free.
+Mesh deduplication and bounded decorative FK cache added. Hind-leg standing
+and R1 are not implemented. See [reproduction and sources](../handshake/NPC_CPU_RU.md).
+
 2026-11-29 live-view follow-up: third-person camera follows torso height,
 FPV neutral reanchors on head reconnect/resume, OBS camera holds the last
 frame with a stale label. Vectorized reference interpolation passes paired

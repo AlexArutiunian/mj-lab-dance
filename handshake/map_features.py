@@ -1,6 +1,7 @@
 """Export the scene's actual floor polygons/placements as local metric GeoJSON."""
 from pathlib import Path
 import json
+import os
 from .district_layout import EXTRA_HOUSES,VENUES,FREIGHT,CAR_PARKS,original_house_offset
 
 
@@ -44,11 +45,15 @@ def build_features(scene_root=Path.home()/'.cache/g1-world/assets/scenes/proctho
         for key,zone in VENUES.items():
             x,y=zone['center'];hx,hy=zone['half']
             features.append(rectangle(x-hx,y-hy,x+hx,y+hy,kind='venue',id=key,name=zone['title']))
-            point(x,y,kind='poi',id=key,name=zone['title'],category=key,detail={'restaurant':'Бутылка и стакан','entrance_hall':'Двери и турникет','workshop':'Верстаки и пульт','gym':'Ринг и тренировки','dance_studio':'Танцующие G1'}[key])
+            point(x,y,kind='poi',id=key,name=zone['title'],category=key,detail={'restaurant':'Бутылка и стакан','entrance_hall':'Двери и турникет','workshop':('Верстаки, пульт и экспонат H2' if os.environ.get('G1_EXTRA_NPCS','1')=='1' else 'Верстаки и пульт'),'gym':'Ринг и тренировки','dance_studio':'Танцующие G1'}[key])
             for cy,width in zone['openings']:
                 point(x+hx,cy,kind='door',name='Вход',width=width)
                 features.append(rectangle(-8,cy-1,-4,cy+1,kind='path'))
         for i,y in enumerate([1.8,3.4,5.]):features.append(rectangle(-17.564,y-.78,-17.036,y+.78,kind='counter',name='Барная стойка'))
+        if os.environ.get('G1_EXTRA_NPCS','1')=='1':
+            point(-13,51,kind='poi',id='h2_exhibit',name='Экспонат H2',category='workshop',detail='Модель H2, без политики')
+            point(-4.7,-5,kind='poi',id='go2_stunt',name='Сальто Go2',category='gym',detail='Три физических попытки, запуск при взгляде вблизи')
+            point(0,71,kind='poi',id='robot_walk',name='H1 и робособаки',category='street',detail='Физические H1 и Go2')
         point(-17.3,3.4,kind='bar',name='Барная стойка')
         x,y=FREIGHT;features.append(rectangle(x-1.632,y-5.55,x+1.632,y+5.55,kind='train',name='Грузовой вагон'))
         features.append(rectangle(-14.3,69,-11.3,83,kind='platform'))

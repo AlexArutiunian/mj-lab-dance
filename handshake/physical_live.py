@@ -57,24 +57,27 @@ def try_reference_step(tracker, source, timestamp):
 
 
 class ReferenceBuffer:
-    def __init__(self):self.samples=deque(maxlen=200)
+    def __init__(self):self.samples=deque(maxlen=200);self._interpolation=None
     def add(self,stamp,q):
         q=np.asarray(q,dtype=float)
         if q.shape!=(36,) or not np.isfinite(q).all():return False
         norm=np.linalg.norm(q[3:7])
         if not .9<norm<1.1:return False
         if self.samples and stamp<=self.samples[-1][0]:return False
-        q=q.copy();q[3:7]/=norm;self.samples.append((stamp,q));return True
+        q=q.copy();q[3:7]/=norm;self.samples.append((stamp,q));self._interpolation=None;return True
     def at_many(self,times):
         times=np.asarray(times,dtype=float)
-        ts=np.asarray([s[0] for s in self.samples])
+        if self._interpolation is None and len(self.samples)>=2:
+            ts=np.asarray([s[0] for s in self.samples]);qs=np.asarray([s[1] for s in self.samples])
+            self._interpolation=ts,qs,Slerp(ts,Rotation.from_quat(qs[:,[4,5,6,3]]))
+        ts=np.asarray([s[0] for s in self.samples]) if self._interpolation is None else self._interpolation[0]
         if len(ts)<2 or not np.isfinite(times).all() or np.any(times<ts[0]) or np.any(times>ts[-1]):
             raise ReferenceUnavailable('Requested reference outside buffered window')
-        qs=np.asarray([s[1] for s in self.samples])
+        ts,qs,rotation=self._interpolation
         j=np.clip(np.searchsorted(ts,times,side='right'),1,len(ts)-1)
         span=ts[j]-ts[j-1];alpha=(times-ts[j-1])/span
         q=(1-alpha[:,None])*qs[j-1]+alpha[:,None]*qs[j]
-        q[:,3:7]=Slerp(ts,Rotation.from_quat(qs[:,[4,5,6,3]]))(times).as_quat()[:,[3,0,1,2]]
+        q[:,3:7]=rotation(times).as_quat()[:,[3,0,1,2]]
         velocity=(qs[j,7:]-qs[j-1,7:])/span[:,None]
         return q,velocity
     def at(self,t):
@@ -306,6 +309,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                 if recenter_at is not None and now>=recenter_at:
                     head_steering.recenter(robot_yaw);recenter_at=None
                 head_view=head_steering.view(robot_yaw,now,carry_mode,manual_command[2] if now-manual_received<.3 else 0.,follow_body=bool(navigation is not None and navigation.mode))
+                tracker.viewer_heading=head_view[0] if head_view is not None and now-head_steering.received<.4 else None
                 if autopilot is not None and paused:autopilot.command(tracker.data,robot_yaw,navigation.heading,now,paused=True)
                 if paused:
                     status='PAUSED BY USER'
@@ -464,7 +468,7 @@ def main():
     if args.fpv:
         for index in range(tracker.model.ngeom):
             mesh=int(tracker.model.geom_dataid[index])
-            if tracker.model.geom_type[index]==mujoco.mjtGeom.mjGEOM_MESH and mesh>=0 and tracker.model.mesh(mesh).name=='head_link':
+            if tracker.model.geom_type[index]==mujoco.mjtGeom.mjGEOM_MESH and mesh>=0 and tracker.model.mesh(mesh).name=='head_link' and tracker.model.body_rootid[tracker.model.geom_bodyid[index]]==tracker.model.body('pelvis').id:
                 if tracker.model.geom_group[index]==1:tracker.model.geom_group[index]=5
         visual_options.geomgroup[5]=1;fpv_options.geomgroup[5]=0
     renderer=mujoco.Renderer(tracker.model,height=720,width=400)

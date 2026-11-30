@@ -118,3 +118,15 @@ def test_batch_reference_and_transition_match_scalar():
         q,v=source.at(t)
         np.testing.assert_allclose(qs[i],q,atol=1e-12)
         np.testing.assert_allclose(vs[i],v,atol=1e-12)
+
+
+def test_reference_cache_refreshes_when_the_bounded_window_changes():
+    b=ReferenceBuffer()
+    for t in range(200):
+        q=pose();q[7]=t;b.add(t,q)
+    first=b.at_many([198.5])[0][0]
+    q=pose();q[7]=400;b.add(200,q)
+    latest=b.at_many([199.5])[0][0]
+    assert first[7]==pytest.approx(198.5)
+    assert latest[7]==pytest.approx(299.5)
+    with pytest.raises(ValueError):b.at(0)
