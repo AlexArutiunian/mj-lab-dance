@@ -34,9 +34,11 @@ def main():
     ap.add_argument('--quest',action='store_true',help='match Quest UDP by host receive timestamps')
     ap.add_argument('--record',action='store_true',help='record immediately, including a bounded smoke run')
     ap.add_argument('--preview-fps',type=float,default=15,help='desktop preview rate; tracking remains at camera rate')
+    ap.add_argument('--pause-unused-pose',action='store_true',help='skip camera skeleton inference in NORMAL walk/run; preview remains live')
     ap.add_argument('--walk-pose-fps',type=float,default=0,help='reduce unused camera inference only in NORMAL locomotion; 0 disables')
     ap.add_argument('--full-body-port',type=int,default=0,help='optional separate full-body worker input; does not replace the arm stream')
     args=ap.parse_args()
+    cv2.setNumThreads(1)
     fab_model=None
     if args.backend=='fab-l':
         if args.device!='cuda':raise ValueError('FAB capture currently requires --device cuda')
@@ -118,11 +120,12 @@ def main():
             tick=time.perf_counter()
             preview_due=tick-last_preview>=1/args.preview_fps
             reduced_rate=budget.rate(tick,recording,args.walk_pose_fps)
-            inferred=not reduced_rate or tick-last_inference>=1/reduced_rate
+            suspended=args.pause_unused_pose and budget.suspended(tick,recording)
+            inferred=not suspended and (not reduced_rate or tick-last_inference>=1/reduced_rate)
             if inferred:
                 cached_persons=model.predict(cv2.cvtColor(image,cv2.COLOR_BGR2RGB),box[None],timestamp=tick)
                 elapsed=(time.perf_counter()-tick)*1000;times.append(elapsed);last_inference=tick
-            persons=cached_persons;n+=1
+            persons=[] if suspended else cached_persons;n+=1
             quest_row=quest.nearest(capture_ns) if quest else None
             matched+=quest_row is not None
             if persons:
@@ -163,7 +166,7 @@ def main():
                         str(color.get_frame_timestamp_domain()),raw_image,box.copy()))
             cv2.rectangle(image,tuple(box[:2].astype(int)),tuple(box[2:].astype(int)),(255,180,50),2)
             model_label='FAB-L' if args.backend=='fab-l' else f'{args.model} fit{args.fit}'
-            text=(f'WALK NORMAL | camera pose {reduced_rate:.0f}Hz | R full-rate record' if reduced_rate else f'{model_label} | {elapsed:.1f} ms model | C select | R record')
+            text='WALK NORMAL | skeleton OFF | camera LIVE' if suspended else (f'WALK NORMAL | camera pose {reduced_rate:.0f}Hz | R full-rate record' if reduced_rate else f'{model_label} | {elapsed:.1f} ms model | C select | R record')
             cv2.putText(image,text,(8,25),cv2.FONT_HERSHEY_SIMPLEX,.5,(255,255,255),1)
             if quest:
                 sync_text=(f'Quest delta={(quest_row[0]-capture_ns)/1e6:+.1f}ms'

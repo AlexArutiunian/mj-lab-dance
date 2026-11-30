@@ -384,3 +384,22 @@ missed run.sh inheriting Conda base python3 without MuJoCo. run.sh now
 explicitly executes prepared fab-l Python, with G1_SESSION_PYTHON override
 and missing-executable diagnostic. Checked actual shell entry point for
 full/compact modes from /tmp; no GPU, camera, ADB or scene launch.
+
+
+2026-11-30 live lag follow-up: running full city showed 6..7 control Hz,
+0.12..0.15x, crowd prepare ~103 ms, no OMP/MKL/OpenBLAS thread limits.
+Set default library threads to 1 in supervisor, OpenCV capture threads 1.
+NORMAL walk/run now skips FAB inference entirely while keeping D415
+preview; recording, CARRY, pose mode and pose-exit transition restore it.
+Stale world status fails open to inference. Camera-budget transition tests
+cover avoiding a wait-for-pose deadlock. Paired changes measured live at
+28..30 Hz, 0.56..0.60x, crowd prepare ~11..12 ms. Not full realtime and not
+an isolated attribution of effects. Decoupled auxiliary render cadence
+(default 12 fps) from FPV (25 fps), shortened Python thread switch interval.
+18 targeted tests passed. Restarted only our session, preserving player XY
+yaw; props/NPCs reset. Diagnostics remain ignored in handshake_runs/
+perf_npc_followup. Other user's exports/workloads not stopped.
+
+Final render/camera-transition build could not start: ADB Quest offline,
+supervisor exits before children. Final cadence FPS not measured. Previous
+28..30 Hz result is from the preceding thread-limit/camera-suspension build.

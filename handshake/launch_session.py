@@ -93,6 +93,8 @@ def main():
     logs = ROOT / 'handshake_runs' / 'sessions' / time.strftime('%Y%m%d-%H%M%S')
     logs.mkdir(parents=True)
     env = os.environ.copy()
+    for key in ('OMP_NUM_THREADS','MKL_NUM_THREADS','OPENBLAS_NUM_THREADS','NUMEXPR_NUM_THREADS'):
+        env.setdefault(key,'1')
     env.setdefault('DISPLAY', ':0')
     env.setdefault('XAUTHORITY', '/run/user/1000/gdm/Xauthority')
     env.setdefault('MUJOCO_GL', 'egl')

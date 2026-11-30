@@ -489,6 +489,7 @@ def main():
         if args.scene:
             navigation.enter(np.r_[tracker.data.qpos[:7],tracker.data.qpos[tracker.body_q]],time.monotonic())
             navigation.mode=1;tracker.ready=True
+    sys.setswitchinterval(.001)
     worker=threading.Thread(target=control_loop,args=(tracker,args,sock,snapshot,lock,stop,navigation),daemon=True);worker.start()
     print(f'{args.backend} physics ready; UDP15562, {1/tracker.dt:.0f}Hz {args.policy_device} ONNX, buffer {args.delay*1000:.0f}ms',flush=True)
     try:
@@ -523,36 +524,40 @@ def main():
                 if command[0]==3:
                     sock.sendto(b'G1RS',('127.0.0.1',args.port));continue
                 orbit.apply(*command)
-            if now-last_render>=1/args.render_fps:
+            render_due=now-last_render>=1/args.render_fps
+            fpv_due=fpv_renderer is not None and now-last_fpv>=1/args.fpv_fps
+            if render_due or fpv_due:
                 with lock:state=snapshot.copy()
                 visual.qpos[:]=state['q']
                 if 'mocap_pos' in state:
                     visual.mocap_pos[:]=state['mocap_pos'];visual.mocap_quat[:]=state['mocap_quat']
                 mujoco.mj_kinematics(tracker.model,visual);mujoco.mj_comPos(tracker.model,visual);mujoco.mj_camlight(tracker.model,visual)
-                status=state['state']
-                from .world_scene import follow_torso_camera
-                follow_torso_camera(cam,tracker.model,visual)
-                heading=Rotation.from_quat(visual.qpos[[4,5,6,3]]).as_euler('xyz',degrees=True)[2]
-                cam.azimuth=heading+orbit.yaw[1];cam.elevation=orbit.pitch[1];cam.distance=orbit.distance[1]
-                renderer.update_scene(visual,camera=cam,scene_option=visual_options)
-                if args.scene:
-                    from .world_scene import keep_camera_inside_room
-                    if keep_camera_inside_room(tracker.model,visual,cam,renderer.scene):
-                        renderer.update_scene(visual,camera=cam,scene_option=visual_options)
-                if args.district:
-                    from .bar_interaction import draw_bar
-                    draw_bar(renderer.scene,tracker.model,visual,state.get('bar'))
-                frame=renderer.render()
-                cv2.rectangle(frame,(5,8),(395,98),(22,22,22),-1)
-                color=(255,100,90) if state['fallen'] else (80,225,170) if status in ('PHYSICS LIVE','WALK','RUN') else (245,195,80)
-                delay_text=f'{state["delay"]*1000:.0f}ms' if state['delay'] is not None else '--'
-                control_text=('CARRY + LIVE ARMS' if state.get('carry_mode') else 'NORMAL GAIT') if status in ('WALK','RUN','STOPPING FOR POSE','STOPPED: WAITING FOR POSE') else f'{args.backend} | delay {delay_text} (min {state["minimum_delay"]*1000:.0f})'
-                for label,y in [(status,34),(control_text,60),
-                                (f'{state["hz"]:.0f}Hz | {state.get("speed_m_s",0):.2f}m/s | step {state["frames"]}',85)]:
-                    cv2.putText(frame,label,(12,y),cv2.FONT_HERSHEY_SIMPLEX,.48,color,1,cv2.LINE_AA)
-                writer.write(frame);last_render=now
-                if fpv_renderer is not None and now-last_fpv>=1/args.fpv_fps:
+                if render_due:
+                    status=state['state']
+                    from .world_scene import follow_torso_camera
+                    follow_torso_camera(cam,tracker.model,visual)
+                    heading=Rotation.from_quat(visual.qpos[[4,5,6,3]]).as_euler('xyz',degrees=True)[2]
+                    cam.azimuth=heading+orbit.yaw[1];cam.elevation=orbit.pitch[1];cam.distance=orbit.distance[1]
+                    renderer.update_scene(visual,camera=cam,scene_option=visual_options)
+                    if args.scene:
+                        from .world_scene import keep_camera_inside_room
+                        if keep_camera_inside_room(tracker.model,visual,cam,renderer.scene):
+                            renderer.update_scene(visual,camera=cam,scene_option=visual_options)
+                    if args.district:
+                        from .bar_interaction import draw_bar
+                        draw_bar(renderer.scene,tracker.model,visual,state.get('bar'))
+                    frame=renderer.render()
+                    cv2.rectangle(frame,(5,8),(395,98),(22,22,22),-1)
+                    color=(255,100,90) if state['fallen'] else (80,225,170) if status in ('PHYSICS LIVE','WALK','RUN') else (245,195,80)
+                    delay_text=f'{state["delay"]*1000:.0f}ms' if state['delay'] is not None else '--'
+                    control_text=('CARRY + LIVE ARMS' if state.get('carry_mode') else 'NORMAL GAIT') if status in ('WALK','RUN','STOPPING FOR POSE','STOPPED: WAITING FOR POSE') else f'{args.backend} | delay {delay_text} (min {state["minimum_delay"]*1000:.0f})'
+                    for label,y in [(status,34),(control_text,60),
+                                    (f'{state["hz"]:.0f}Hz | {state.get("speed_m_s",0):.2f}m/s | step {state["frames"]}',85)]:
+                        cv2.putText(frame,label,(12,y),cv2.FONT_HERSHEY_SIMPLEX,.48,color,1,cv2.LINE_AA)
+                    writer.write(frame);last_render=now
+                if fpv_due:
                     from .world_scene import fpv_camera
+                    from .bar_interaction import draw_bar
                     fpv_renderer.update_scene(visual,camera=cam,scene_option=fpv_options)
                     fpv_camera(fpv_renderer.scene,tracker.model,visual,width=args.fpv_width,height=args.fpv_height,look=state.get('head_view'))
                     if args.district:

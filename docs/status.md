@@ -1,5 +1,13 @@
 # Project status
 
+2026-11-30 live performance regression: original full-city run measured
+6..7 control Hz, crowd update ~103 ms. Single-thread library pools plus
+unused-camera suspension improved a live probe to 28..30 Hz, crowd 11..12 ms.
+Full realtime remains unresolved (0.56..0.60x). NORMAL locomotion now skips
+FAB inference while retaining live D415 preview; pose-exit, CARRY and recording
+restore it. Independent FPV/auxiliary schedules: 25/12 fps. 18 targeted tests
+pass. Existing external user processes were left running.
+
 2026-11-30 launcher fix: run.sh now selects the prepared fab-l Python
 instead of inheriting Conda base python3, which lacks MuJoCo. Override
 with G1_SESSION_PYTHON. Both full/compact shell preflights checked without GPU.
@@ -392,3 +400,6 @@ but does not restore objects or NPC states.
 Flat-ground speed sweep and three finite physical RUN routes passed without
 falls/warnings; highest useful tested command is 2.8 m/s, achieved ~2.15 m/s.
 See [controls, software limits and measurements](../handshake/AUTOPILOT_RU.md#бег-и-выбор-скорости).
+
+Final render-cadence build not live-validated: Quest became ADB offline;
+supervisor exited before launching children. No active session remains.
