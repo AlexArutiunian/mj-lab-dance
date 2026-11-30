@@ -1,5 +1,9 @@
 # Project status
 
+2026-11-30 launcher fix: run.sh now selects the prepared fab-l Python
+instead of inheriting Conda base python3, which lacks MuJoCo. Override
+with G1_SESSION_PYTHON. Both full/compact shell preflights checked without GPU.
+
 2026-11-30 NPC follow-up: added physical B2 and Go2W plus two more walking
 patrols, total 19 NPCs (14 physical, 5 decorative). Optional compact mode
 keeps 15. Six distinct walking policies passed 15-second CPU rollouts;

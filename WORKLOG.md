@@ -377,3 +377,10 @@ exclude loose objects. 40 targeted tests pass, 3 browser/map tests pass.
 All work CPU-only, nice15 and single threads, no GPU/render/Quest session.
 Reproduce: sh handshake/check_npcs_cpu.sh; longer shared scene command in
 handshake/NPC_CPU_RU.md. Full-city realtime remains unresolved.
+
+
+2026-11-30 startup regression: earlier --check used the venv directly and
+missed run.sh inheriting Conda base python3 without MuJoCo. run.sh now
+explicitly executes prepared fab-l Python, with G1_SESSION_PYTHON override
+and missing-executable diagnostic. Checked actual shell entry point for
+full/compact modes from /tmp; no GPU, camera, ADB or scene launch.
