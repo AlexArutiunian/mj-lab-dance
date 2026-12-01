@@ -104,6 +104,10 @@ class LocalBackend:
         return result['text']
 
     def reply(self, npc, messages):
+        from .npc_identity import capability_answer
+        factual = capability_answer(PERSONAS[npc], messages[-1]['content'])
+        if factual is not None:
+            return factual
         if not self.llm:
             return offline_reply(npc, messages[-1]['content'])
         persona = PERSONAS[npc]

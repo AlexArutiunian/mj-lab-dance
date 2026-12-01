@@ -85,6 +85,10 @@ class CloudBrain:
         self.last_usage = None
 
     def reply(self, npc, messages):
+        from .npc_identity import capability_answer
+        factual = capability_answer(PERSONAS[npc], messages[-1]['content'])
+        if factual is not None:
+            return factual
         persona = PERSONAS[npc]
         from .npc_identity import system_prompt
         instructions = system_prompt(persona)

@@ -23,7 +23,7 @@ def test_backflip_dog_knows_its_own_skill_in_local_prompt_and_fallback():
         assert 'сальто назад' in prompt and '"mode": "rest"' in prompt
         return json.dumps({'choices':[{'message':{'content':'Я тренирую сальто назад.'}}]}).encode()
     with patch.object(backend,'request',side_effect=request):
-        assert 'сальто' in backend.reply('go2_stunt',[dict(role='user',content='Что умеешь?')])
+        assert 'сальто' in backend.reply('go2_stunt',[dict(role='user',content='Почему ты тренируешь сальто?')])
 
 
 def test_each_dog_retains_own_skills_and_visual_character_does_not_claim_physics():
@@ -35,7 +35,7 @@ def test_each_dog_retains_own_skills_and_visual_character_does_not_claim_physics
     assert 'подключён физический навык сальто' in PERSONAS['go2_stunt_2'].facts
     assert 'Сальто другого Go2 мне не приписывай' in PERSONAS['go2_companion'].facts
     assert 'скейтборде' in PERSONAS['husky_skater'].facts
-    assert 'визуальный' in PERSONAS['trainer'].facts
+    assert 'визуальн' in PERSONAS['trainer'].facts and 'НЕ подключён' in PERSONAS['trainer'].facts
     assert 'статичная' in PERSONAS['h2_exhibit'].facts
 
 
@@ -67,4 +67,43 @@ def test_api_uses_same_character_facts_without_real_paid_call(tmp_path):
         assert 'сальто назад' in prompt and 'голосовой диалог пока не запускает' in prompt
         return io.BytesIO(json.dumps(dict(usage=dict(input_tokens=10,output_tokens=10),output=[dict(type='message',content=[dict(type='output_text',text='Я умею сальто назад.')])])).encode())
     with patch('handshake.npc_cloud.urlopen',side_effect=request):
-        assert 'сальто' in brain.reply('go2_stunt',[dict(role='user',content='Что умеешь?')])
+        assert 'сальто' in brain.reply('go2_stunt',[dict(role='user',content='Почему ты тренируешь сальто?')])
+
+
+def test_every_authored_npc_has_its_own_known_profile():
+    from .npc_identity import identity
+    from .crowd_layout import RESIDENTS
+    roster=[(r.name,r.role,r.role in ('walk','run','spar')) for r in RESIDENTS]
+    from .extra_npcs import RESIDENTS as extra
+    from .district_layout import ACROBAT_LANES
+    roster += [(r.name,r.robot,True) for r in extra]
+    roster += [(name,'backflip',True) for name,_ in ACROBAT_LANES]
+    roster += [(name,'',True) for name in (
+        'go2_stunt','go2_stunt_2','go2_stunt_3','husky_skater','omni_acrobat',
+        'moves_dancer_a','moves_dancer_b','moves_karate','moves_gym',
+        'microduck_sitstand','microduck_walker','go2_companion','go2_patrol','go2_north',
+        'go2w_courier','b2_guard','h1_walker','lite3_walker','lite3_south')]
+    roster.append(('h2_exhibit','exhibit',False))
+    for name,role,physical in roster:
+        _,_,facts,greeting=identity(name,role,physical)
+        assert 'Подробные данные' not in facts,name
+        assert greeting,name
+    register('boxer_red','spar');register('boxer_blue','spar')
+    register('moves_dancer_a','moves');register('moves_dancer_b','moves')
+    register('dancer_coral','dance',False);register('dancer_teal','dance',False)
+    for name in ('boxer_red','boxer_blue'):
+        assert 'спарринга' in PERSONAS[name].facts
+    for name in ('moves_dancer_a','moves_dancer_b'):
+        assert 'физический контроллер трекинга танцевального движения' in PERSONAS[name].facts
+    for name in ('dancer_coral','dancer_teal'):
+        assert 'визуальным' in PERSONAS[name].facts and 'не подключена' in PERSONAS[name].facts
+
+
+def test_explicit_self_questions_are_answered_from_facts_without_model_inventions():
+    register('moves_dancer_a','moves')
+    backend=LocalBackend(llm='http://127.0.0.1:18080')
+    with patch.object(backend,'request',side_effect=AssertionError('No model needed for authored facts')):
+        answer=backend.reply('moves_dancer_a',[dict(role='user',content='Кто ты и что умеешь?')])
+        assert 'танцевального движения' in answer and 'сальто' not in answer
+        answer=backend.reply('moves_dancer_a',[dict(role='user',content='Ты умеешь сальто?')])
+        assert 'не подтверждён' in answer
