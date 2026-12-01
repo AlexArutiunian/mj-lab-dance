@@ -53,10 +53,12 @@ def prepare(sdk):
         auto* g1NpcAim=ui_.AddLabel("+",{0.f,1.15f,-2.08f},{35,35});
         g1NpcAim->AddFlags(OVRFW::VRMENUOBJECT_DONT_HIT_ALL);
 ''', 1)
+    text = text.replace('"RECORD / SEND"', '"SEND NOW"')
     main.write_text(text)
     java = sample/'java'
     java.mkdir(exist_ok=True)
-    shutil.copyfile(ROOT/'handshake/quest_voice/G1NpcVoice.java', java/'G1NpcVoice.java')
+    for name in ('G1NpcVoice.java','G1VoiceTurnDetector.java','G1VoiceEchoGuard.java'):
+        shutil.copyfile(ROOT/'handshake/quest_voice'/name, java/name)
     activity = java/'MainActivity.java'
     source = activity.read_text()
     if 'g1NpcAction(String action)' not in source:

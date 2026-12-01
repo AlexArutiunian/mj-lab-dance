@@ -4,12 +4,18 @@ python -m handshake.npc_voice_server --port 8791
 """
 import argparse
 import base64
+import array
+import io
+import math
+import sys
+import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
 from pathlib import Path
 import secrets
 import threading
+import time
 from urllib.parse import urlsplit
 from urllib.request import build_opener, ProxyHandler, Request
 from urllib.error import URLError
@@ -46,6 +52,32 @@ def local_url(value):
     if parsed.scheme != 'http' or not local or parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise ValueError('Only local HTTP inference URLs are supported')
     return value.rstrip('/')
+
+
+def audible_pcm(wav):
+    """Normalize quiet PCM speech, with a peak ceiling and bounded amplification."""
+    with wave.open(io.BytesIO(wav), 'rb') as source:
+        params = source.getparams()
+        if params.sampwidth != 2 or params.nchannels not in (1, 2):
+            raise ValueError('Expected PCM16 speech')
+        samples = array.array('h', source.readframes(params.nframes))
+    if sys.byteorder != 'little':
+        samples.byteswap()
+    if not samples:
+        raise ValueError('Empty speech')
+    rms = math.sqrt(sum(x*x for x in samples)/len(samples))
+    peak = max(abs(x) for x in samples)
+    gain = min(4., 32768 * 10**(-18/20)/max(rms, 1), 29204/max(peak, 1))
+    if gain <= 1:
+        return wav
+    samples = array.array('h', (round(x*gain) for x in samples))
+    if sys.byteorder != 'little':
+        samples.byteswap()
+    output = io.BytesIO()
+    with wave.open(output, 'wb') as target:
+        target.setparams(params)
+        target.writeframes(samples.tobytes())
+    return output.getvalue()
 
 
 class LocalBackend:
@@ -97,7 +129,7 @@ class LocalBackend:
         if not self.voice:
             return None
         body = {'text': text, 'spans': [{'text': text, 'lang': 'ru', 'newline_count': 0}]}
-        return self.request(self.voice + '/v1/audio/speech', json.dumps(body).encode())
+        return audible_pcm(self.request(self.voice + '/v1/audio/speech', json.dumps(body).encode()))
 
 
 class App:
@@ -109,12 +141,26 @@ class App:
         self.cloud = cloud
         self.mode = 'local'
 
-    def respond(self, session, text=None, audio=None, suffix='webm'):
-        if not self.worker.acquire(blocking=False):
-            raise ValueError('Предыдущая реплика ещё обрабатывается')
+    def respond(self, session, text=None, audio=None, suffix='webm', expected_generation=None):
+        if expected_generation is None:
+            if not self.worker.acquire(blocking=False):
+                raise ValueError('Предыдущая реплика ещё обрабатывается')
+        else:
+            deadline = time.monotonic()+30
+            while True:
+                with self.conversation.lock:
+                    self.conversation.require(session)
+                    if self.conversation.generation != expected_generation:
+                        raise ValueError('Реплика отменена')
+                if self.worker.acquire(timeout=.1):
+                    break
+                if time.monotonic() >= deadline:
+                    raise ValueError('Предыдущая реплика ещё обрабатывается')
         try:
             with self.conversation.lock:
                 self.conversation.require(session)
+                if expected_generation is not None and self.conversation.generation != expected_generation:
+                    raise ValueError('Реплика отменена')
                 self.conversation.interrupt(session)
                 initial = self.conversation.generation
             if audio is not None:
@@ -218,7 +264,9 @@ def handler_for(app):
                     suffix = self.headers.get('X-Audio-Format', 'webm')
                     if suffix not in ('webm', 'ogg', 'wav', 'mp4'):
                         raise ValueError('Неподдерживаемый формат аудио')
-                    return self.send(200, app.respond(session, audio=raw, suffix=suffix))
+                    expected = self.headers.get('X-Reply-Generation')
+                    expected = int(expected) if expected is not None else None
+                    return self.send(200, app.respond(session, audio=raw, suffix=suffix, expected_generation=expected))
                 body = json.loads(raw)
                 if not isinstance(body, dict):
                     raise ValueError('Expected JSON object')
@@ -241,13 +289,34 @@ def handler_for(app):
                         session = c.begin(npc)
                         c.observer=observer
                         app.mode = mode
-                    return self.send(200, {'session': session, 'greeting': PERSONAS[npc].greeting})
+                    greeting = PERSONAS[npc].greeting
+                    audio = None
+                    warning = None
+                    # Explicit native opt-in keeps older text clients fast and compatible.
+                    if body.get('speak_greeting'):
+                        try:
+                            audio = app.backend.speak(greeting)
+                        except (URLError, TimeoutError, ValueError, OSError):
+                            warning = 'Синтез речи недоступен; приветствие доступно текстом'
+                    with c.lock:
+                        c.require(session)
+                        generation = c.generation
+                        if audio:
+                            from .npc_gestures import speech_features
+                            c.speech = speech_features(audio)
+                    return self.send(200, {'session': session, 'greeting': greeting,
+                        'generation': generation, 'audio': base64.b64encode(audio).decode() if audio else None,
+                        'warning': warning})
                 if self.path == '/api/end':
                     c.end(body.get('session'))
                     return self.send(200, {'ok': True})
                 if self.path == '/api/interrupt':
-                    c.interrupt(body.get('session'))
-                    return self.send(200, {'ok': True})
+                    with c.lock:
+                        if type(body.get('capturing',False)) is not bool:
+                            raise ValueError('Expected capturing boolean')
+                        c.interrupt(body.get('session'),capturing=body.get('capturing',False))
+                        generation = c.generation
+                    return self.send(200, {'ok': True, 'generation': generation})
                 if self.path == '/api/playback':
                     if type(body.get('playing')) is not bool:
                         raise ValueError('Expected playback boolean')

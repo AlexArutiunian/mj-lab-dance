@@ -121,6 +121,8 @@ class LanVoice:
                             headers['Content-Type']='audio/wav'
                             headers['X-Session']=self.headers.get('X-Session','')
                             headers['X-Audio-Format']=self.headers.get('X-Audio-Format','wav')
+                            if self.headers.get('X-Reply-Generation') is not None:
+                                headers['X-Reply-Generation']=str(int(self.headers['X-Reply-Generation']))
                         else:
                             data=json.loads(body)
                             if not isinstance(data,dict):raise ValueError('Expected object')
@@ -128,7 +130,7 @@ class LanVoice:
                             body=json.dumps(data).encode();headers['Content-Type']='application/json'
                     request=Request(owner.base+self.path,data=body,headers=headers)
                     try:
-                        with owner.http.open(request,timeout=80 if self.path in ('/api/audio','/api/text') else 4) as response:
+                        with owner.http.open(request,timeout=115 if self.path in ('/api/audio','/api/text','/api/talk') else 4) as response:
                             raw=response.read(12*1024*1024+1)
                             if len(raw)>12*1024*1024:raise ValueError('Reply bound')
                             self.reply(response.status,raw)

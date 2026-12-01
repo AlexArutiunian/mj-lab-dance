@@ -107,7 +107,7 @@ class Crowd:
             from .npc_world_link import WorldLink
             self.chat=WorldLink()
             from .npc_catalog import build_catalog
-            self.chat_entities=build_catalog(self.model,(self.hero.world_info or {}).get('residents',[]))
+            self.chat_entities=build_catalog(self.model,((self.hero.world_info or {}).get('district') or {}).get('residents',[]))
             self.chat_catalog=[entity.descriptor() for entity in self.chat_entities]
             from .npc_gestures import LocalGestureReference
             for row in self.walkers:

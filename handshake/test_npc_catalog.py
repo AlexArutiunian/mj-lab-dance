@@ -69,3 +69,16 @@ def test_live_registry_from_authenticated_world_registers_additional_persona(mon
 def test_player_named_catalog_entry_cannot_be_registered():
     register_catalog([dict(id='player_1',label='Человек',role='human')])
     assert 'player_1' not in PERSONAS
+
+
+def test_crowd_reads_residents_from_composed_district():
+    # compose_world nests resident metadata under district, not at the top level.
+    import ast
+    from pathlib import Path
+    tree=ast.parse(Path(__file__).with_name('crowd.py').read_text())
+    call=next(n for n in ast.walk(tree) if isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id=='build_catalog')
+    hero,expected=scene()
+    hero.world_info={'district':{'residents':[dict(name='bartender',role='idle',physical=False)]}}
+    owner=SimpleNamespace(hero=hero,model=hero.model)
+    actual=eval(compile(ast.Expression(call),'crowd catalog','eval'),{'build_catalog':build_catalog,'self':owner})
+    assert [row.name for row in actual]==['bartender']

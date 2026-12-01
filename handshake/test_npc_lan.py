@@ -56,7 +56,11 @@ def test_lan_auth_and_observer_separation_forward_text_audio_without_models():
         assert request('/api/state',token='proxy')['world']['observer']=='player_2'
         session=request('/api/talk',{'npc':'walker_blue','observer':'player_2'})['session']
         assert app.conversation.observer=='quest'
-        result=request('/api/audio',b'synthetic PCM upload',extra={'X-Session':session,'X-Audio-Format':'wav'})
+        fence=request('/api/interrupt',{'session':session})['generation']
+        with pytest.raises(HTTPError) as error:
+            request('/api/audio',b'synthetic PCM upload',extra={'X-Session':session,'X-Audio-Format':'wav','X-Reply-Generation':str(fence-1)})
+        assert error.value.code==400
+        result=request('/api/audio',b'synthetic PCM upload',extra={'X-Session':session,'X-Audio-Format':'wav','X-Reply-Generation':str(fence)})
         assert result['text']=='Привет' and result['answer']
         request('/api/end',{'session':session})
     finally:

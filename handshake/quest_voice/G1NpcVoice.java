@@ -4,10 +4,19 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.AudioFocusRequest;
+import android.content.Context;
+import android.util.Log;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.AudioTrack;
 import android.media.MediaRecorder;
+import android.media.audiofx.AcousticEchoCanceler;
+import android.media.audiofx.NoiseSuppressor;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.concurrent.Future;
 import android.util.Base64;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
@@ -30,7 +39,7 @@ public final class G1NpcVoice {
     private volatile String voiceBase = null, deviceToken = "";
     private volatile String processingServer = "удалённый сервер";
     private long configModified = -1;
-    private static final int RATE = 16000, MAX_SAMPLES = RATE * 15;
+    private static final int RATE = 16000, MAX_SAMPLES = RATE * 30;
     public static final int MICROPHONE_PERMISSION = 703;
     private final Activity activity;
     private final ExecutorService work = Executors.newSingleThreadExecutor();
@@ -39,10 +48,16 @@ public final class G1NpcVoice {
     private final AtomicInteger epoch = new AtomicInteger();
     private final Object audioLock = new Object();
     private volatile String session = "", focused = "", mode = "local", status = "NPC: connecting", subtitle = "";
-    private volatile boolean recording, submitRecording, busy, closed, cloudAvailable;
+    private volatile boolean recording, sendNow, busy, closed, cloudAvailable;
+    private volatile long echoTailUntil;
+    private AcousticEchoCanceler echoCanceler;
+    private NoiseSuppressor noiseSuppressor;
+    private G1VoiceEchoGuard echoGuard;
+    private int speakerRate;
     private volatile HttpURLConnection pending;
     private AudioRecord microphone;
     private AudioTrack speaker;
+    private AudioFocusRequest speechFocus;
     private volatile int responseGeneration;
     private volatile long statusUntil;
     private static final class NpcRequestError extends Exception {
@@ -52,6 +67,7 @@ public final class G1NpcVoice {
     private void failure(Exception error, String fallback) {
         status = error instanceof NpcRequestError ? error.getMessage() : fallback;
         statusUntil = android.os.SystemClock.elapsedRealtime()+8000;
+        Log.w("G1NpcVoice", "voice failure: " + error.getClass().getSimpleName());
     }
 
     public G1NpcVoice(Activity activity) {
@@ -66,6 +82,7 @@ public final class G1NpcVoice {
 
     public void action(String name) {
         if (closed) return;
+        Log.i("G1NpcVoice", "action=" + name);
         if ("end".equals(name)) { end(); return; }
         if ("mode".equals(name)) {
             if (!session.isEmpty() || busy) { status = "END TALK before changing brain"; return; }
@@ -76,6 +93,11 @@ public final class G1NpcVoice {
         }
         if ("talk".equals(name)) {
             if (!session.isEmpty() || busy) return;
+            if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                status = "Разрешите микрофон, затем нажмите TALK";
+                activity.runOnUiThread(() -> activity.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MICROPHONE_PERMISSION));
+                return;
+            }
             final int generation = epoch.get();
             final String npc = focused;
             if (npc.isEmpty()) { status = "Look at a nearby NPC for 1 second"; return; }
@@ -83,7 +105,7 @@ public final class G1NpcVoice {
             status = "Opening NPC conversation";
             work.execute(() -> {
                 try {
-                    JSONObject body = new JSONObject().put("npc", npc).put("mode", mode).put("require_world", true);
+                    JSONObject body = new JSONObject().put("npc", npc).put("mode", mode).put("require_world", true).put("speak_greeting", true);
                     JSONObject result = json("/api/talk", body, false);
                     String token = result.getString("session");
                     if (generation != epoch.get() || closed) {
@@ -91,35 +113,25 @@ public final class G1NpcVoice {
                         return;
                     }
                     session = token;
+                    startListening(token);
                     subtitle = result.optString("greeting");
-                    status = "TALK готов — RECORD; " + mode.toUpperCase()+" @ "+processingServer;
+                    status = "MIC ON — говорите; пауза 3 с отправляет; " + mode.toUpperCase()+" @ "+processingServer;
+                    if (!result.isNull("audio") && result.has("audio")) {
+                        responseGeneration = result.getInt("generation");
+                        status = "MIC ON — NPC говорит; можно перебить голосом";
+                        play(Base64.decode(result.getString("audio"), Base64.DEFAULT), generation, token, responseGeneration);
+                    } else {
+                        status = "MIC ON — говорите; приветствие без озвучки";
+                    }
                 } catch (Exception error) {
                     if (generation == epoch.get()) failure(error,"Нет Wi-Fi связи с NPC-сервером ноутбука. Проверьте сеть Quest и ноутбука.");
-                } finally { busy = false; }
+                } finally { if (generation == epoch.get()) busy = false; }
             });
             return;
         }
         if ("record".equals(name)) {
-            if (recording) { stopRecording(true); return; }
-            if (session.isEmpty()) { status = "Select NPC, then press TALK first"; return; }
-            if (busy) { status = "Waiting for answer; END cancels"; return; }
-            if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                status = "Allow microphone, then press RECORD again";
-                activity.runOnUiThread(() -> activity.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MICROPHONE_PERMISSION));
-                return;
-            }
-            final int generation = epoch.incrementAndGet();
-            stopPlayback();
-            control.execute(() -> {
-                try { json("/api/interrupt", new JSONObject().put("session", session), false); }
-                catch (Exception ignored) { }
-            });
-            final String token = session;
-            busy = true;
-            work.execute(() -> {
-                try { if (generation == epoch.get() && token.equals(session) && !closed) startRecording(generation, token); }
-                finally { busy = false; }
-            });
+            if (session.isEmpty()) { status = "Сначала выберите NPC и нажмите TALK"; return; }
+            sendNow = true;
         }
     }
 
@@ -127,12 +139,15 @@ public final class G1NpcVoice {
         if (closed) return;
         try {
             loadPairing();
+            String observedSession = session;
             JSONObject state = json("/api/state", null, false);
             JSONObject world = state.optJSONObject("world");
             focused = world != null && world.optBoolean("connected") ? world.optString("focus", "") : "";
             if ("null".equals(focused)) focused = "";
             cloudAvailable = state.optBoolean("cloud_available");
-            if (!session.isEmpty() && !state.optBoolean("busy")) {
+            if (!observedSession.isEmpty() && observedSession.equals(session) && state.optBoolean("own_session") && !recording)
+                startListening(observedSession);
+            if (!observedSession.isEmpty() && observedSession.equals(session) && !state.optBoolean("own_session")) {
                 end();
                 status = "Conversation closed - focus NPC and TALK";
             } else if (session.isEmpty() && !busy && android.os.SystemClock.elapsedRealtime() >= statusUntil) {
@@ -148,78 +163,140 @@ public final class G1NpcVoice {
         }
     }
 
-    private void startRecording(int generation, String token) {
+    private void startListening(String token) throws Exception {
+        final AudioRecord source;
         synchronized (audioLock) {
-            if (microphone != null || closed) return;
+            if (microphone != null || closed || !token.equals(session)) return;
+            int size = Math.max(4096, AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT));
+            source = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size * 2);
             try {
-                int size = Math.max(4096, AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT));
-                microphone = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE,
-                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size * 2);
-                if (microphone.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException();
-                microphone.startRecording();
-                if (microphone.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) throw new IllegalStateException();
-                recording = true;
-                submitRecording = false;
-                status = "MIC ON - press RECORD / SEND again (max 15s)";
-            } catch (Exception ignored) {
-                if (microphone != null) microphone.release();
-                microphone = null;
-                status = "Microphone denied or unavailable";
-                return;
-            }
+                if (source.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("Microphone unavailable");
+                if (AcousticEchoCanceler.isAvailable()) {
+                    echoCanceler = AcousticEchoCanceler.create(source.getAudioSessionId());
+                    if (echoCanceler != null) echoCanceler.setEnabled(true);
+                }
+                if (NoiseSuppressor.isAvailable()) {
+                    noiseSuppressor = NoiseSuppressor.create(source.getAudioSessionId());
+                    if (noiseSuppressor != null) noiseSuppressor.setEnabled(true);
+                }
+                source.startRecording();
+                if (source.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) throw new IllegalStateException("Microphone start failed");
+                microphone = source; recording = true; sendNow = false;
+                Log.i("G1NpcVoice", "MIC ON auto silence_ms=3000 aec=" + (echoCanceler != null && echoCanceler.getEnabled()));
+            } catch (Exception error) { source.release(); releaseEffects(); throw error; }
         }
-        new Thread(() -> {
-            ByteArrayOutputStream pcm = new ByteArrayOutputStream(MAX_SAMPLES * 2);
-            byte[] block = new byte[2048];
-            AudioRecord source;
-            synchronized (audioLock) { source = microphone; }
-            try {
-                while (recording && generation == epoch.get() && pcm.size() < MAX_SAMPLES * 2) {
-                    int count = source.read(block, 0, Math.min(block.length, MAX_SAMPLES * 2 - pcm.size()));
-                    if (count < 0) break;
-                    if (count > 0) pcm.write(block, 0, count);
-                }
-                if (pcm.size() >= MAX_SAMPLES * 2) submitRecording = true;
-            } catch (Exception ignored) {
-                submitRecording = false;
-            } finally {
-                synchronized (audioLock) {
-                    try { source.stop(); } catch (Exception ignored) { }
-                    source.release();
-                    if (microphone == source) microphone = null;
-                    recording = false;
-                }
-            }
-            if (submitRecording && generation == epoch.get() && token.equals(session) && pcm.size() >= RATE / 5) {
-                busy = true;
-                status = "Thinking / local speech recognition";
-                byte[] wav = wav(pcm.toByteArray());
-                work.execute(() -> sendAudio(wav, token, generation));
-            } else if (generation == epoch.get()) status = "TALK ready - recording discarded";
-        }, "g1-npc-record").start();
+        new Thread(() -> capture(source, token), "g1-npc-listen").start();
     }
 
-    private void stopRecording(boolean submit) {
-        synchronized (audioLock) {
-            submitRecording = submit;
-            recording = false;
-            if (microphone != null) {
-                try { microphone.stop(); } catch (Exception ignored) { }
-            }
-        }
-    }
-
-    private void sendAudio(byte[] wav, String token, int generation) {
+    private void capture(AudioRecord source, String token) {
+        G1VoiceTurnDetector gate = new G1VoiceTurnDetector();
+        ByteArrayOutputStream pcm = new ByteArrayOutputStream(MAX_SAMPLES * 2);
+        ArrayDeque<byte[]> pre = new ArrayDeque<>();
+        int preBytes = 0, generation = epoch.get();
+        Future<Integer> interrupted = null;
+        byte[] block = new byte[640]; // 20 ms, PCM16 mono16k.
         try {
-            JSONObject result = request("/api/audio", wav, token, true);
+            while (recording && token.equals(session) && !closed) {
+                int count = source.read(block, 0, block.length, AudioRecord.READ_BLOCKING);
+                if (count < 0) throw new IllegalStateException("Microphone read failed");
+                if (count == 0) continue;
+                boolean playing, echo = false;
+                synchronized (audioLock) {
+                    playing = speaker != null;
+                    if (playing && echoGuard != null) {
+                        long head = Integer.toUnsignedLong(speaker.getPlaybackHeadPosition()) * RATE / speakerRate;
+                        echo = echoGuard.matches(block, count, head);
+                    }
+                }
+                boolean active = gate.active();
+                if (!active && android.os.SystemClock.elapsedRealtime() < echoTailUntil) echo = true;
+                if (!active) {
+                    if (echo) { pre.clear(); preBytes = 0; }
+                    else {
+                        pre.add(Arrays.copyOf(block, count)); preBytes += count;
+                        while (preBytes > RATE * 2 / 2 && !pre.isEmpty()) preBytes -= pre.removeFirst().length;
+                    }
+                }
+                int event = gate.accept(G1VoiceTurnDetector.rms(block, count), count * 1000 / (RATE * 2), playing, echo);
+                if (event == G1VoiceTurnDetector.START) {
+                    generation = epoch.incrementAndGet();
+                    HttpURLConnection old = pending;
+                    if (old != null) old.disconnect();
+                    stopPlayback();
+                    busy = false;
+                    interrupted = control.submit(() -> {
+                        try { return json("/api/interrupt", new JSONObject().put("session", token).put("capturing", true), false).getInt("generation"); }
+                        catch (Exception error) { throw new RuntimeException(error); }
+                    });
+                    pcm.reset();
+                    for (byte[] part : pre) pcm.write(part, 0, part.length);
+                    pre.clear(); preBytes = 0;
+                    status = "MIC ON — слушаю; пауза 3 с отправляет реплику";
+                    Log.i("G1NpcVoice", "speech_start interrupted=" + playing);
+                } else if (active) pcm.write(block, 0, count);
+                boolean forced = sendNow; sendNow = false;
+                if (event == G1VoiceTurnDetector.FINISH || (forced && gate.active())) {
+                    gate.reset();
+                    byte[] audio = pcm.toByteArray(); pcm.reset(); pre.clear(); preBytes = 0;
+                    // Keep a short tail; avoid sending three seconds of endpoint silence.
+                    if (event == G1VoiceTurnDetector.FINISH && audio.length < MAX_SAMPLES * 2 - 16000)
+                        audio = Arrays.copyOf(audio, Math.max(RATE/5, audio.length - RATE*2*27/10));
+                    if (audio.length < RATE/5) continue;
+                    final byte[] wav = wav(audio);
+                    final int turn = generation;
+                    final Future<Integer> fence = interrupted;
+                    busy = true;
+                    status = "MIC ON — NPC думает; говорите, чтобы перебить";
+                    Log.i("G1NpcVoice", "speech_submit bytes=" + audio.length);
+                    work.execute(() -> {
+                        try {
+                            int expected = fence == null ? -1 : fence.get(5, TimeUnit.SECONDS);
+                            if (turn == epoch.get() && token.equals(session) && !closed) sendAudio(wav, token, turn, expected);
+                        } catch (Exception error) {
+                            if (turn == epoch.get()) { busy = false; failure(error, "Реплика не отправлена; повторите или нажмите END"); }
+                        }
+                    });
+                }
+            }
+        } catch (Exception error) {
+            if (token.equals(session) && !closed) { end(); failure(error, "Микрофон остановлен; нажмите TALK заново"); }
+        } finally {
+            synchronized (audioLock) {
+                try { source.stop(); } catch (Exception ignored) { }
+                source.release();
+                if (microphone == source) { microphone = null; recording = false; releaseEffects(); }
+            }
+            Log.i("G1NpcVoice", "MIC OFF");
+        }
+    }
+
+    private void releaseEffects() {
+        if (echoCanceler != null) { echoCanceler.release(); echoCanceler = null; }
+        if (noiseSuppressor != null) { noiseSuppressor.release(); noiseSuppressor = null; }
+    }
+
+    private void stopRecording(boolean ignored) {
+        synchronized (audioLock) {
+            recording = false; sendNow = false;
+            if (microphone != null) {
+                try { microphone.stop(); } catch (Exception error) { }
+            }
+        }
+    }
+
+    private void sendAudio(byte[] wav, String token, int generation, int expected) {
+        try {
+            JSONObject result = request("/api/audio", wav, token, true, expected);
             if (generation != epoch.get() || !token.equals(session) || closed) return;
             subtitle = result.optString("answer");
+            Log.i("G1NpcVoice", "reply audio=" + !result.isNull("audio"));
             responseGeneration = result.getInt("generation");
-            status = result.isNull("audio") ? "Text answer - TTS unavailable" : "NPC speaking - RECORD interrupts";
+            status = result.isNull("audio") ? "MIC ON — ответ текстом, озвучка недоступна" : "MIC ON — NPC говорит; можно перебить голосом";
             if (!result.isNull("audio")) play(Base64.decode(result.getString("audio"), Base64.DEFAULT), generation, token, responseGeneration);
         } catch (Exception error) {
             if (generation == epoch.get()) failure(error,"Ошибка передачи голоса. Нажмите END и повторите TALK.");
-        } finally { busy = false; }
+        } finally { if (generation == epoch.get()) busy = false; }
     }
 
     private void play(byte[] wav, int generation, String token, int response) throws Exception {
@@ -245,7 +322,16 @@ public final class G1NpcVoice {
                 .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate)
                     .setChannelMask(channels == 1 ? AudioFormat.CHANNEL_OUT_MONO : AudioFormat.CHANNEL_OUT_STEREO).build())
                 .setBufferSizeInBytes(count).setTransferMode(AudioTrack.MODE_STATIC).build();
+            AudioManager manager = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
+            speechFocus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setOnAudioFocusChangeListener(change -> {}).build();
+            int focusResult = manager.requestAudioFocus(speechFocus);
             speaker = track;
+            speakerRate = rate;
+            echoGuard = new G1VoiceEchoGuard(wav, offset, count, channels, rate);
+            Log.i("G1NpcVoice", "play rate=" + rate + " bytes=" + count + " focus=" + focusResult);
             if (track.write(wav, offset, count) != count) throw new IllegalStateException();
             track.play();
         }
@@ -263,11 +349,11 @@ public final class G1NpcVoice {
             } catch (Exception ignored) { }
             finally {
                 synchronized (audioLock) {
-                    if (speaker == track) { track.release(); speaker = null; }
+                    if (speaker == track) { track.release(); speaker = null; echoGuard = null; echoTailUntil = android.os.SystemClock.elapsedRealtime()+350; abandonSpeechFocus(); }
                 }
                 if (generation == epoch.get()) {
                     playback(token, response, false);
-                    status = "TALK ready - RECORD for next turn";
+                    status = "MIC ON — говорите; пауза 3 с отправляет реплику";
                 }
             }
         }, "g1-npc-playback").start();
@@ -285,8 +371,15 @@ public final class G1NpcVoice {
         synchronized (audioLock) {
             if (speaker != null) {
                 try { speaker.pause(); speaker.flush(); } catch (Exception ignored) { }
-                speaker.release(); speaker = null;
+                speaker.release(); speaker = null; echoGuard = null; echoTailUntil = android.os.SystemClock.elapsedRealtime()+350; abandonSpeechFocus();
             }
+        }
+    }
+
+    private void abandonSpeechFocus() {
+        if (speechFocus != null) {
+            ((AudioManager) activity.getSystemService(Context.AUDIO_SERVICE)).abandonAudioFocusRequest(speechFocus);
+            speechFocus = null;
         }
     }
 
@@ -294,6 +387,7 @@ public final class G1NpcVoice {
         epoch.incrementAndGet();
         String token = session;
         session = "";
+        busy = false;
         mode = "local";
         stopRecording(false);
         stopPlayback();
@@ -317,11 +411,15 @@ public final class G1NpcVoice {
     }
 
     private JSONObject request(String path, byte[] body, String token, boolean cancellable) throws Exception {
+        return request(path, body, token, cancellable, -1);
+    }
+
+    private JSONObject request(String path, byte[] body, String token, boolean cancellable, int expected) throws Exception {
         String base = voiceBase, capability = deviceToken;
         if (base == null || capability.isEmpty()) throw new NpcRequestError("Не настроен Wi-Fi голос. Один раз запустите обновлённый sports.sh или run.sh с ноутбука для сопряжения.");
         HttpURLConnection connection = (HttpURLConnection) new URL(base + path).openConnection();
         if (cancellable) pending = connection;
-        connection.setConnectTimeout(2000); connection.setReadTimeout("/api/audio".equals(path) ? 85000 : 3000);
+        connection.setConnectTimeout(2000); connection.setReadTimeout(("/api/audio".equals(path) || "/api/talk".equals(path)) ? 120000 : 3000);
         connection.setUseCaches(false);
         connection.setRequestProperty("Origin", base);
         connection.setRequestProperty("X-G1-Voice-Token", capability);
@@ -330,7 +428,8 @@ public final class G1NpcVoice {
                 connection.setRequestMethod("POST"); connection.setDoOutput(true);
                 connection.setFixedLengthStreamingMode(body.length);
                 connection.setRequestProperty("Content-Type", token == null ? "application/json" : "audio/wav");
-                if (token != null) { connection.setRequestProperty("X-Session", token); connection.setRequestProperty("X-Audio-Format", "wav"); }
+                if (token != null) { connection.setRequestProperty("X-Session", token); connection.setRequestProperty("X-Audio-Format", "wav");
+                    if (expected >= 0) connection.setRequestProperty("X-Reply-Generation", Integer.toString(expected)); }
                 try (java.io.OutputStream output = connection.getOutputStream()) { output.write(body); }
             }
             int responseCode = connection.getResponseCode();

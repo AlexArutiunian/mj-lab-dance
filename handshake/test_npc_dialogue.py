@@ -211,3 +211,13 @@ def test_real_loopback_world_lease_closes_when_world_disappears(monkeypatch):
     finally:
         brain.close()
         world.close()
+
+
+def test_automatic_capture_has_bounded_lease_for_thirty_second_utterance():
+    now=[0.]
+    c=Conversation(lambda:now[0]);token=c.begin('walker_blue')
+    c.interrupt(token,capturing=True)
+    now[0]=31.;c.expire()
+    assert c.session==token
+    now[0]=36.;c.expire()
+    assert c.session is None

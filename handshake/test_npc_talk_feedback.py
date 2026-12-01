@@ -40,3 +40,79 @@ def test_world_menu_and_rejections_explain_supported_npc_range_focus_and_pause()
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_native_greeting_audio_and_two_followup_turns():
+    import base64
+    import io
+    import wave
+    from .npc_voice_server import LocalBackend
+    output=io.BytesIO()
+    with wave.open(output,'wb') as audio:
+        audio.setnchannels(1);audio.setsampwidth(2);audio.setframerate(16000)
+        audio.writeframes(b'\x00\x10'*1600)
+    wav=output.getvalue()
+    class Backend(LocalBackend):
+        def speak(self,text):return wav
+    app=App(Backend())
+    server=ThreadingHTTPServer(('127.0.0.1',0),handler_for(app))
+    server.expected_host=f'127.0.0.1:{server.server_port}'
+    base='http://'+server.expected_host
+    thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+    def post(path,body):
+        with urlopen(Request(base+path,json.dumps(body).encode(),headers={'Origin':base}),timeout=2) as response:
+            return json.load(response)
+    try:
+        greeting=post('/api/talk',dict(npc='walker_blue',speak_greeting=True))
+        token=greeting['session']
+        assert base64.b64decode(greeting['audio'])==wav
+        assert app.conversation.speech['duration']==.1
+        post('/api/playback',dict(session=token,generation=greeting['generation'],playing=True))
+        post('/api/playback',dict(session=token,generation=greeting['generation'],playing=False))
+        for text in ['Привет','Где склад?']:
+            answer=post('/api/text',dict(session=token,text=text))
+            assert base64.b64decode(answer['audio'])==wav
+            post('/api/playback',dict(session=token,generation=answer['generation'],playing=True))
+            post('/api/playback',dict(session=token,generation=answer['generation'],playing=False))
+        assert len(app.conversation.history)==4
+    finally:
+        server.shutdown();server.server_close();thread.join(timeout=2)
+
+
+def test_quiet_tts_is_amplified_without_clipping():
+    import array
+    import io
+    import wave
+    from .npc_voice_server import audible_pcm
+    output=io.BytesIO()
+    with wave.open(output,'wb') as audio:
+        audio.setnchannels(1);audio.setsampwidth(2);audio.setframerate(16000)
+        audio.writeframes(array.array('h',[500,-500]*1600).tobytes())
+    with wave.open(io.BytesIO(audible_pcm(output.getvalue()))) as audio:
+        values=array.array('h',audio.readframes(audio.getnframes()))
+    assert max(values)==2000 and min(values)==-2000
+
+
+def test_barge_in_waits_for_old_worker_and_rejects_stale_queued_turn():
+    from concurrent.futures import ThreadPoolExecutor
+    import time
+    from .npc_voice_server import LocalBackend
+    entered,release=threading.Event(),threading.Event()
+    class Backend(LocalBackend):
+        def reply(self,npc,messages):
+            if messages[-1]['content']=='old':
+                entered.set();assert release.wait(3)
+            return 'answer'
+    app=App(Backend());c=app.conversation;token=c.begin('walker_blue')
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        old=pool.submit(app.respond,token,'old')
+        assert entered.wait(1)
+        c.interrupt(token);stale_generation=c.generation
+        stale=pool.submit(app.respond,token,'stale',expected_generation=stale_generation)
+        c.interrupt(token);latest_generation=c.generation
+        latest=pool.submit(app.respond,token,'latest',expected_generation=latest_generation)
+        release.set()
+        for task in (old,stale):
+            with pytest.raises(ValueError):task.result(timeout=3)
+        assert latest.result(timeout=3)['answer']=='answer'
+        assert c.history==[dict(role='user',content='latest'),dict(role='assistant',content='answer')]

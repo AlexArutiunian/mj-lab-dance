@@ -49,6 +49,7 @@ class Conversation:
         self.started = clock()
         self.speech = None
         self.playback = None
+        self.capture_until = 0.
 
     def expire(self):
         with self.lock:
@@ -56,7 +57,7 @@ class Conversation:
                 self.playback = None
                 self.state = 'LISTENING'
                 self.updated = self.clock()
-            if self.session and ((self.state == 'LISTENING' and self.clock() - self.updated > 30) or self.clock() - self.started > 180):
+            if self.session and ((self.state == 'LISTENING' and self.clock() - self.updated > 30 and self.clock() > self.capture_until) or self.clock() - self.started > 180):
                 self.end(self.session)
 
     def begin(self, npc):
@@ -74,6 +75,7 @@ class Conversation:
             self.speech = self.playback = None
             self.state = 'LISTENING'
             self.updated = self.started = self.clock()
+            self.capture_until = 0.
             return self.session
 
     def require(self, session):
@@ -101,13 +103,14 @@ class Conversation:
             self.updated = self.clock()
             return True
 
-    def interrupt(self, session):
+    def interrupt(self, session, capturing=False):
         with self.lock:
             self.require(session)
             self.generation += 1
             self.state = 'LISTENING'
             self.speech = self.playback = None
             self.updated = self.clock()
+            self.capture_until = self.updated+35 if capturing else 0.
 
     def end(self, session):
         with self.lock:
