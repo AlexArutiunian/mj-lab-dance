@@ -28,7 +28,7 @@ def test_sources_are_shared_in_all_scenes_without_starting_stream():
         def close(self):pass
         def call(self,kind,**data):
             calls.append((kind,data))
-            if kind=='GetSceneCollectionList':return {'currentSceneCollection':'G1 Live'}
+            if kind=='GetSceneCollectionList':return {'currentSceneCollectionName':'G1 Live'}
             if kind=='GetSceneList':return {'scenes':[{'sceneName':x} for x in state]}
             if kind=='GetInputList':return {'inputs':[]}
             if kind=='CreateInput':state[data['sceneName']].append({'sourceName':data['inputName']})
@@ -53,3 +53,17 @@ def test_capture_does_not_create_video_recordings_and_keeps_headset_playback():
         assert not any(c.startswith('--record') for c in command)
         obs_audio.capture('mic','quest-usb',[])
         assert '--audio-source=mic-voice-communication' in start.call_args.args[0]
+
+
+def test_disappearing_pulse_stream_does_not_stop_audio_manager():
+    import subprocess
+    streams=[{'index':8,'sink':1,'properties':{'application.process.id':'10'}}]
+    sinks=[{'name':'g1_quest_mic','index':5},{'name':'g1_quest_npc','index':6}]
+    def respond(command):
+        if command==['-f','json','list','sinks']:return json.dumps(sinks)
+        if command==['-f','json','list','sink-inputs']:return json.dumps(streams)
+        raise subprocess.CalledProcessError(1,['pactl',*command])
+    with patch.object(obs_audio,'pulse',side_effect=respond):
+        assert obs_audio.route({'mic':MagicMock(pid=10)})=={}
+        streams[0]['sink']=5
+        assert obs_audio.route({'mic':MagicMock(pid=10)})=={'mic':8}

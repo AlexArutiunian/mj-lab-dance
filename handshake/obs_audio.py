@@ -15,7 +15,7 @@ def enabled():
     except (OSError,ValueError):return False
 
 
-def pulse(command):return subprocess.check_output(['pactl',*command],text=True)
+def pulse(command):return subprocess.check_output(['pactl',*command],text=True,stderr=subprocess.PIPE,timeout=4)
 
 
 def ensure_sinks():
@@ -40,7 +40,7 @@ def configure_obs():
     from .obs_control import Obs
     obs=Obs()
     try:
-        if obs.call('GetSceneCollectionList').get('currentSceneCollection')!='G1 Live':raise RuntimeError('Select the G1 Live scene collection in OBS')
+        if obs.call('GetSceneCollectionList').get('currentSceneCollectionName')!='G1 Live':raise RuntimeError('Select the G1 Live scene collection in OBS')
         scenes=[s['sceneName'] for s in obs.call('GetSceneList')['scenes']]
         inputs={i['inputName'] for i in obs.call('GetInputList')['inputs']}
         for title,sink in INPUTS.values():
@@ -84,14 +84,22 @@ def capture(label,device,log):
 def route(children):
     # Pulse stream-restore may override SDL's requested default device. Select
     # the exact child PID; never move unrelated desktop audio or default sinks.
-    inputs=json.loads(pulse(['-f','json','list','sink-inputs']))
-    sinks={d['name']:d['index'] for d in json.loads(pulse(['-f','json','list','sinks']))}
+    try:
+        inputs=json.loads(pulse(['-f','json','list','sink-inputs']))
+        sinks={d['name']:d['index'] for d in json.loads(pulse(['-f','json','list','sinks']))}
+    except (subprocess.SubprocessError,OSError,ValueError):return {}
     routed={}
     for label,child in children.items():
         target=INPUTS[label][1]
+        if target not in sinks:continue
         for row in inputs:
             if row.get('properties',{}).get('application.process.id')!=str(child.pid):continue
-            if row['sink']!=sinks[target]:pulse(['move-sink-input',str(row['index']),target])
+            if row['sink']!=sinks[target]:
+                try:pulse(['move-sink-input',str(row['index']),target])
+                except (subprocess.SubprocessError,OSError):
+                    # USB loss / SDL reconnect can remove this stream after the
+                    # list call. Retry the new stream next tick, keep capture alive.
+                    continue
             routed[label]=row['index']
     return routed
 
@@ -105,6 +113,7 @@ def stop(children):
 
 
 def run():
+    import websocket
     if not SCRCPY.exists():raise SystemExit('Нужен python3 -m handshake.prepare_obs_audio')
     ensure_sinks();children={};logs={key:deque(maxlen=10) for key in INPUTS};configured=False;started=time.monotonic();last_write=0
     def interrupt(*args):raise KeyboardInterrupt
@@ -122,7 +131,12 @@ def run():
                 time.sleep(.5);continue
             if not configured:
                 try:configure_obs();configured=True;print('OBS audio: Quest microphone + duplicated NPC playback; no local recording',flush=True)
-                except (OSError,RuntimeError,ValueError):time.sleep(1);continue
+                except (OSError,RuntimeError,ValueError,websocket.WebSocketException) as error:
+                    now=time.monotonic()
+                    if now-last_write>5:
+                        print('OBS audio waiting: '+str(error),flush=True)
+                        STATUS.write_text(json.dumps(dict(running=False,state='waiting_for_obs',timestamp=now,pids={},routed=[],error=str(error)))+'\n');last_write=now
+                    time.sleep(1);continue
             if children and any(c.poll() is not None for c in children.values()):stop(children);children={};time.sleep(1)
             if not children:
                 device=serial()
