@@ -1,4 +1,4 @@
-"""Prepare an isolated OBS profile; never starts streaming or recording."""
+"""Prepare OBS; broadcasting starts only with explicit --start-streaming."""
 import configparser
 import json
 import os
@@ -98,6 +98,7 @@ def main():
     python = Path.home() / '.venvs/fab-l/bin/python'
     relay = None
     tunnel = None
+    audio = None
     service_path = Path.home() / '.config/obs-studio/basic/profiles/G1_YouTube/service.json'
     service = json.loads(service_path.read_text())
     if service.get('settings', {}).get('server') == 'rtmp://127.0.0.1:19350/live2':
@@ -128,8 +129,14 @@ def main():
                 raise RuntimeError('Источники OBS не ответили')
         env = os.environ.copy()
         env.setdefault('DISPLAY', ':0')
+        from .obs_audio import enabled as audio_enabled
+        if audio_enabled():audio=subprocess.Popen([os.sys.executable,'-u','-m','handshake.obs_audio','--run'],cwd=ROOT)
         subprocess.run(['obs', '--profile', 'G1 YouTube', '--collection', 'G1 Live', '--scene', SCENES[0][0], '--disable-shutdown-check'] + (['--startstreaming'] if args.start_streaming else []), env=env, check=True)
     finally:
+        if audio is not None:
+            audio.terminate()
+            try:audio.wait(timeout=8)
+            except subprocess.TimeoutExpired:audio.kill();audio.wait()
         if tunnel is not None:
             tunnel.terminate()
             tunnel.wait(timeout=5)
