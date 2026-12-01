@@ -2,6 +2,8 @@
 
 [Вход с ПК по LAN-ссылке](handshake/DESKTOP_LAN_RU.md): `sh multiplayer.sh`; Quest вместе с двумя игроками: `G1_DESKTOP_PLAYERS=2 sh run.sh`. У каждого свой физический G1, WASD/мышь, ходьба/бег, первый и третий вид.
 
+Интеллект NPC в разработке: [локальные роли и память, GPT-6 Luna, GPT-Live-1.1 и общий бюджет API](handshake/NPC_BRAIN_SPEC_RU.md). Облако по умолчанию выключено; лимит проекта ещё не настроен.
+
 Транспорт в разработке: [физическая посадка G1, SONIC/GRAIL/METATRON и автономный шаттл или вагончик](handshake/TRANSPORT_DEVELOPMENT_RU.md). Исправлен скрытый reset при восстановлении SONIC; сама посадка пока не проверена.
 
 Интерактивный мир: [принципы физической достоверности](handshake/WORLD_PRINCIPLES_RU.md), [план трёх районов](handshake/DISTRICTS_PLAN_RU.md), [каталог спортивных политик и новых NPC](handshake/SPORT_POLICIES_SPEC_RU.md).
