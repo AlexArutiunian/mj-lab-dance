@@ -166,6 +166,8 @@ class PlayerRenderer:
                 self.head_hiders[i].hide(self.renderer.scene)
             elif keep_camera_inside_room(model,data,self.camera,self.renderer.scene,root_name=prefix+'pelvis'):
                 self.renderer.update_scene(data,camera=self.camera,scene_option=self.option)
+            from .zone_activity import publish_camera
+            publish_camera(self.players.hero,'player_'+str(i+1),self.renderer.scene)
             self.renderer.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW]=False
             rgb=self.renderer.render()
             ok,jpeg=cv2.imencode('.jpg',cv2.cvtColor(rgb,cv2.COLOR_RGB2BGR),[cv2.IMWRITE_JPEG_QUALITY,82])

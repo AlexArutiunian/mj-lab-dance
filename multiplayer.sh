@@ -5,6 +5,7 @@ export MUJOCO_GL="${MUJOCO_GL:-egl}"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
 export MKL_NUM_THREADS="${MKL_NUM_THREADS:-1}"
 export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}"
+export G1_ZONE_ACTIVITY="${G1_ZONE_ACTIVITY:-1}"
 export G1_DESKTOP_PLAYERS="${G1_DESKTOP_PLAYERS:-1}"
 if [ "${G1_CROWD:-1}" = 1 ]; then set -- --crowd "$@"; fi
 exec flock -n -E 73 /tmp/g1-quest-session.lock "${G1_SESSION_PYTHON:-/home/al/.venvs/fab-l/bin/python}" -u -m handshake.desktop_session \

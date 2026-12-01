@@ -114,7 +114,10 @@ class Crowd:
                 c=row['controller']
                 limits=[self.model.jnt_range[self.model.joint('npc_'+row['resident'].name+'_'+name).id] for name in self.names]
                 row['chat_reference']=LocalGestureReference(row['nav'],self.names,limits)
+        from .zone_activity import safe_attach_activity
+        self.activity,self.activity_issue=safe_attach_activity(self)
     def reset(self):
+        if getattr(self,'activity',None) is not None:self.activity.reset()
         if getattr(self,'omni',None) is not None:self.omni.reset()
         if getattr(self,'husky',None) is not None:self.husky.reset()
         if getattr(self,'chat',None) is not None:
@@ -141,7 +144,9 @@ class Crowd:
             self.data.mocap_pos[ids]=rot.apply(pos[bids])+[*r.xy,0]
             self.data.mocap_quat[ids]=(rot*Rotation.from_quat(quat[bids][:,[1,2,3,0]])).as_quat()[:,[3,0,1,2]]
     def prepare(self,t):
-        tick=time.perf_counter();self.animate(t);self.boxing.prepare(t)
+        tick=time.perf_counter()
+        if self.activity is not None:self.activity.update()
+        self.animate(t);self.boxing.prepare(t)
         if self.chat is not None:
             from .npc_attention import candidates
             candidate,eligible=candidates(self.hero,self.chat_entities)
@@ -200,8 +205,12 @@ class Crowd:
         for row in self.walkers:
             c=row['controller']
             self.data.ctrl[c.body_a]=np.clip((row['target']-self.data.qpos[c.body_q])*c.kp-self.data.qvel[c.body_v]*c.kd,-c.effort,c.effort)
+    def activity_status(self):
+        if self.activity is not None:return self.activity.status()
+        if self.activity_issue:return dict(active=0,paused=0,error=self.activity_issue,zones=[])
+        return None
     def status(self):
-        return dict(extra_residents=(self.extra.status() if self.extra else [])+(self.microduck.status() if self.microduck else [])+(self.moves.status() if self.moves else [])+(self.husky.status() if self.husky else [])+(self.omni.status() if self.omni else []),physical_boxers=len(self.boxing.rows),boxing_contact_steps=self.boxing.contact_steps,boxing_contact_duration_s=self.boxing.contact_steps*self.model.opt.timestep,boxing_peak_contact_n=self.boxing.peak_contact_n,boxers=[dict(name=r["resident"].name,fallen=r["fallen"],root_z=float(self.data.qpos[r["root_q"]+2])) for r in self.boxing.rows],physical_neighbours=len(self.walkers),motion_performers=len(self.performers),
+        return dict(activity=self.activity_status(),extra_residents=(self.extra.status() if self.extra else [])+(self.microduck.status() if self.microduck else [])+(self.moves.status() if self.moves else [])+(self.husky.status() if self.husky else [])+(self.omni.status() if self.omni else []),physical_boxers=len(self.boxing.rows),boxing_contact_steps=self.boxing.contact_steps,boxing_contact_duration_s=self.boxing.contact_steps*self.model.opt.timestep,boxing_peak_contact_n=self.boxing.peak_contact_n,boxers=[dict(name=r["resident"].name,fallen=r["fallen"],root_z=float(self.data.qpos[r["root_q"]+2])) for r in self.boxing.rows],physical_neighbours=len(self.walkers),motion_performers=len(self.performers),
                     update_median_ms=float(np.median(self.timings)) if self.timings else None,
                     residents=[dict(name=row['resident'].name,role=row['resident'].role,fallen=row['fallen'],travel_m=row['distance'],completed_legs=row['legs'],xy=self.data.qpos[row['controller'].root_q:row['controller'].root_q+2].tolist()) for row in self.walkers])
     def close(self):

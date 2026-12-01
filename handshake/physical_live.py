@@ -382,7 +382,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                     tracker.step_hold()
                 if nav_blocked and navigation.mode==0:status=nav_blocked
                 if bar is not None:bar.update(tracker.data)
-                with lock:snapshot.update(players=tracker.players.status() if getattr(tracker,'players',None) else None,v=tracker.data.qvel.copy(),speed_m_s=float(np.linalg.norm(tracker.data.qvel[:2])),bar=bar.state() if bar else None,mocap_pos=tracker.data.mocap_pos.copy(),mocap_quat=tracker.data.mocap_quat.copy(),q=tracker.data.qpos.copy(),state=status,frames=tracker.frames,fallen=tracker.fallen,hz=hz,
+                with lock:snapshot.update(activity=tracker.crowd.activity_status() if getattr(tracker,'crowd',None) else None,players=tracker.players.status() if getattr(tracker,'players',None) else None,v=tracker.data.qvel.copy(),speed_m_s=float(np.linalg.norm(tracker.data.qvel[:2])),bar=bar.state() if bar else None,mocap_pos=tracker.data.mocap_pos.copy(),mocap_quat=tracker.data.mocap_quat.copy(),q=tracker.data.qpos.copy(),state=status,frames=tracker.frames,fallen=tracker.fallen,hz=hz,
                                           delay=effective_delay,minimum_delay=clock.minimum_delay,paused=paused,carry_mode=carry_mode,head_view=head_view)
             if now-last_report>=1:
                 hz=(tracker.frames-last_frames)/(now-last_report)
@@ -582,14 +582,20 @@ def main():
                     if args.district:
                         from .bar_interaction import draw_bar
                         draw_bar(renderer.scene,tracker.model,visual,state.get('bar'))
+                    from .zone_activity import publish_camera
+                    publish_camera(tracker,'third',renderer.scene)
                     frame=renderer.render()
-                    cv2.rectangle(frame,(5,8),(395,98),(22,22,22),-1)
+                    cv2.rectangle(frame,(5,8),(395,120 if state.get('activity') else 98),(22,22,22),-1)
                     color=(255,100,90) if state['fallen'] else (80,225,170) if status in ('PHYSICS LIVE','WALK','RUN') else (245,195,80)
                     delay_text=f'{state["delay"]*1000:.0f}ms' if state['delay'] is not None else '--'
                     control_text=('CARRY + LIVE ARMS' if state.get('carry_mode') else 'NORMAL GAIT') if status in ('WALK','RUN','STOPPING FOR POSE','STOPPED: WAITING FOR POSE') else f'{args.backend} | delay {delay_text} (min {state["minimum_delay"]*1000:.0f})'
                     for label,y in [(status,34),(control_text,60),
                                     (f'{state["hz"]:.0f}Hz | {state.get("speed_m_s",0):.2f}m/s | step {state["frames"]}',85)]:
                         cv2.putText(frame,label,(12,y),cv2.FONT_HERSHEY_SIMPLEX,.48,color,1,cv2.LINE_AA)
+                    if state.get('activity'):
+                        areas=state['activity']
+                        area_text='Areas active: pause fallback' if areas.get('error') else f"Areas: {areas['active']} active / {areas['paused']} paused"
+                        cv2.putText(frame,area_text,(12,109),cv2.FONT_HERSHEY_SIMPLEX,.45,(180,220,220),1,cv2.LINE_AA)
                     writer.write(frame);last_render=now
                 if fpv_due:
                     from .world_scene import fpv_camera
@@ -599,6 +605,8 @@ def main():
                     if args.district:
                         fpv_renderer.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW]=False
                         draw_bar(fpv_renderer.scene,tracker.model,visual,state.get('bar'))
+                    from .zone_activity import publish_camera
+                    publish_camera(tracker,'fpv',fpv_renderer.scene)
                     fpv_writer.write(fpv_renderer.render());last_fpv=now
                 if player_renderer:player_renderer.render(visual,state)
             time.sleep(.001)

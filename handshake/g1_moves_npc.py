@@ -192,8 +192,11 @@ class MovesCrowd:
             loaded=future.result();index=next(i for i,c in enumerate(self.rows) if c.name==name);old=self.rows[index]
             if loaded.joints!=old.p.joints or not all(np.array_equal(getattr(loaded,k),getattr(old.p,k)) for k in ('kp','kd','scale')):
                 raise ValueError('Physical policy contracts differ')
+            activity=getattr(self,'activity',None)
+            if activity is not None:activity.request(name)
             c=Controller(old.m,old.d,name,clip,old.xy,old.yaw,loaded_policy=loaded)
             c.reset();mujoco.mj_forward(c.m,c.d);self.rows[index]=c
+            if activity is not None:activity.rebind(name,c)
             state=dict(state='started',npc=name,clip=clip,looping=c.loop)
         except Exception as error:state=dict(state='error',npc=name,clip=clip,error=str(error))
         with self.request_lock:self.request_state=state

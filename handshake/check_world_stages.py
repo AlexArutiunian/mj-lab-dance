@@ -73,6 +73,7 @@ def main():
     parser.add_argument('--warmup',type=float,default=5)
     parser.add_argument('--host',default='10.42.0.119')
     parser.add_argument('--only',default='',help='Comma separated stage numbers, e.g. 3,8,11')
+    parser.add_argument('--zones',action='store_true',help='Enable validated venue activity, baseline default is off')
     parser.add_argument('--worker',help=argparse.SUPPRESS)
     args,_=parser.parse_known_args()
     if args.worker:worker(json.loads(args.worker));return
@@ -90,7 +91,7 @@ def main():
         physics_dt=.004,control_dt=.02,device='cuda',planner_random_seed=11,
         quest_streams=2,stream_resolution=[1280,720],stream_fps=25,jpeg_quality=78,
         desktop_clients='synthetic leases, independent server-rendered FPV; no browser decoding',
-        npc_chat=False,pose_capture=False,git_revision=revision),indent=2))
+        npc_chat=False,pose_capture=False,zone_activity=args.zones,git_revision=revision),indent=2))
     sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);streams=[];world=None;files=[];results=[]
     video='/home/al/.venvs/instanthmr/bin/python'
     def launch(name,cmd,child_env):
@@ -104,7 +105,7 @@ def main():
     try:
         for config in selected:
             name=config['name'];print('START '+name,flush=True)
-            stage_env=env.copy();stage_env.update(G1_EXTRA_NPCS=str(int(config['extra'])),G1_MICRODUCK=str(int(config['micro'])),G1_MOVES_NPCS=str(int(config['moves'])),G1_HUSKY_NPC=str(int(config['husky'])),G1_OMNIXTREME_NPC='0',G1_NPC_POPULATION='compact',G1_DESKTOP_PLAYERS=str(config['players']))
+            stage_env=env.copy();stage_env.update(G1_ZONE_ACTIVITY='1' if args.zones else '0',G1_EXTRA_NPCS=str(int(config['extra'])),G1_MICRODUCK=str(int(config['micro'])),G1_MOVES_NPCS=str(int(config['moves'])),G1_HUSKY_NPC=str(int(config['husky'])),G1_OMNIXTREME_NPC='0',G1_NPC_POPULATION='compact',G1_DESKTOP_PLAYERS=str(config['players']))
             status=out/(name+'_state.json')
             cmd=[sys.executable,'-u','-m','handshake.check_world_stages','--worker',json.dumps(config),'--','--backend','sonic','--navigation','--physics-dt','.004','--policy-device','cuda','--fpv','--render-fps','25','--fpv-fps','25','--spawn','0','-4','1.57079632679','--control-port','15563','--status-file',str(status)]
             if config['scene']!='floor':cmd+=['--scene',str(SCENE)]
