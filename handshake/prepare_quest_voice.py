@@ -57,7 +57,7 @@ def prepare(sdk):
     main.write_text(text)
     java = sample/'java'
     java.mkdir(exist_ok=True)
-    for name in ('G1NpcVoice.java','G1VoiceTurnDetector.java','G1VoiceEchoGuard.java'):
+    for name in ('G1NpcVoice.java','G1VoiceTurnDetector.java','G1VoiceEchoGuard.java','G1GazeTalkGate.java'):
         shutil.copyfile(ROOT/'handshake/quest_voice'/name, java/name)
     activity = java/'MainActivity.java'
     source = activity.read_text()

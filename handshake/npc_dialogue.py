@@ -69,7 +69,7 @@ class Conversation:
                 self.playback = None
                 self.state = 'LISTENING'
                 self.updated = self.clock()
-            if self.session and ((self.state == 'LISTENING' and self.clock() - self.updated > 30 and self.clock() > self.capture_until) or self.clock() - self.started > 180):
+            if self.session and ((self.state in ('WAITING','LISTENING') and self.clock() - self.updated > 30 and self.clock() > self.capture_until) or self.clock() - self.started > 180):
                 self.end(self.session)
 
     def begin(self, npc):

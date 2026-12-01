@@ -50,6 +50,8 @@ public final class G1NpcVoice {
     private volatile String session = "", focused = "", mode = "local", status = "NPC: connecting", subtitle = "";
     private volatile boolean recording, sendNow, busy, closed, cloudAvailable;
     private volatile long echoTailUntil;
+    private volatile boolean awaitingGreeting, greetingRequested;
+    private final G1GazeTalkGate gazeTalk = new G1GazeTalkGate();
     private AcousticEchoCanceler echoCanceler;
     private NoiseSuppressor noiseSuppressor;
     private G1VoiceEchoGuard echoGuard;
@@ -102,10 +104,10 @@ public final class G1NpcVoice {
             final String npc = focused;
             if (npc.isEmpty()) { status = "Look at a nearby NPC for 1 second"; return; }
             busy = true;
-            status = "Opening NPC conversation";
+            status = "Взгляд на NPC — начинаю разговор";
             work.execute(() -> {
                 try {
-                    JSONObject body = new JSONObject().put("npc", npc).put("mode", mode).put("require_world", true).put("speak_greeting", true);
+                    JSONObject body = new JSONObject().put("npc", npc).put("mode", mode).put("require_world", true).put("speak_greeting", true).put("stop_before_talk", true);
                     JSONObject result = json("/api/talk", body, false);
                     String token = result.getString("session");
                     if (generation != epoch.get() || closed) {
@@ -113,16 +115,10 @@ public final class G1NpcVoice {
                         return;
                     }
                     session = token;
-                    startListening(token);
-                    subtitle = result.optString("greeting");
-                    status = "MIC ON — говорите; пауза 3 с отправляет; " + mode.toUpperCase()+" @ "+processingServer;
-                    if (!result.isNull("audio") && result.has("audio")) {
-                        responseGeneration = result.getInt("generation");
-                        status = "MIC ON — NPC говорит; можно перебить голосом";
-                        play(Base64.decode(result.getString("audio"), Base64.DEFAULT), generation, token, responseGeneration);
-                    } else {
-                        status = "MIC ON — говорите; приветствие без озвучки";
-                    }
+                    if (result.optBoolean("pending")) {
+                        awaitingGreeting = true; greetingRequested = false;
+                        status = "NPC завершает движение; микрофон пока выключен";
+                    } else acceptGreeting(result,token,generation);
                 } catch (Exception error) {
                     if (generation == epoch.get()) failure(error,"Нет Wi-Fi связи с NPC-сервером ноутбука. Проверьте сеть Quest и ноутбука.");
                 } finally { if (generation == epoch.get()) busy = false; }
@@ -145,21 +141,46 @@ public final class G1NpcVoice {
             focused = world != null && world.optBoolean("connected") ? world.optString("focus", "") : "";
             if ("null".equals(focused)) focused = "";
             cloudAvailable = state.optBoolean("cloud_available");
-            if (!observedSession.isEmpty() && observedSession.equals(session) && state.optBoolean("own_session") && !recording)
+            if (!observedSession.isEmpty() && observedSession.equals(session) && state.optBoolean("own_session") && !recording && !awaitingGreeting)
                 startListening(observedSession);
             if (!observedSession.isEmpty() && observedSession.equals(session) && !state.optBoolean("own_session")) {
                 end();
                 status = "Conversation closed - focus NPC and TALK";
+            } else if (!observedSession.isEmpty() && observedSession.equals(session) && awaitingGreeting && !state.optBoolean("waiting") && !greetingRequested) {
+                greetingRequested = true; busy = true;
+                final String token = observedSession;
+                final int generation = epoch.get();
+                work.execute(() -> {
+                    try {
+                        JSONObject greeting=json("/api/greeting",new JSONObject().put("session",token),true);
+                        if (generation == epoch.get() && token.equals(session) && !closed) acceptGreeting(greeting,token,generation);
+                    } catch (Exception error) {
+                        if (generation == epoch.get()) { end(); failure(error,"Не удалось начать разговор после остановки NPC"); }
+                    } finally { if (generation == epoch.get()) busy = false; }
+                });
             } else if (session.isEmpty() && !busy && android.os.SystemClock.elapsedRealtime() >= statusUntil) {
                 JSONObject personas = state.optJSONObject("personas");
                 JSONObject person = personas == null ? null : personas.optJSONObject(focused);
                 String label = person == null ? focused : person.optString("name", focused);
                 status = world == null || !world.optBoolean("connected") ? "NPC: нет свежих данных мира. Мир на паузе или загружается." : focused.isEmpty() ?
-                    "Посмотрите на NPC в игровом окне, не на другого игрока; затем NPC TALK" : "Выбран: " + label + " — TALK (" + ("cloud".equals(mode) ? "API PAID" : "LOCAL") + ")";
+                    "Посмотрите на NPC около секунды — разговор начнётся сам" : "Выбран: " + label + " — разговор по взгляду (" + ("cloud".equals(mode) ? "API PAID" : "LOCAL") + ")";
             }
+            if (gazeTalk.update(focused,android.os.SystemClock.elapsedRealtime(),session.isEmpty() && !busy)) action("talk");
         } catch (Exception error) {
             if (!session.isEmpty()) end();
             if (android.os.SystemClock.elapsedRealtime() >= statusUntil) failure(error,"Нет Wi-Fi голосовой связи с ноутбуком. Проверьте общую сеть и NPC voice LAN server.");
+        }
+    }
+
+    private void acceptGreeting(JSONObject result,String token,int generation) throws Exception {
+        awaitingGreeting=false;
+        startListening(token);
+        subtitle=result.optString("greeting");
+        status="MIC ON — говорите; пауза 3 с отправляет реплику";
+        if (result.has("audio") && !result.isNull("audio")) {
+            responseGeneration=result.getInt("generation");
+            status="MIC ON — NPC говорит; можно перебить голосом";
+            play(Base64.decode(result.getString("audio"),Base64.DEFAULT),generation,token,responseGeneration);
         }
     }
 
@@ -387,6 +408,8 @@ public final class G1NpcVoice {
         epoch.incrementAndGet();
         String token = session;
         session = "";
+        gazeTalk.block(focused);
+        awaitingGreeting = false; greetingRequested = false;
         busy = false;
         mode = "local";
         stopRecording(false);
@@ -419,7 +442,7 @@ public final class G1NpcVoice {
         if (base == null || capability.isEmpty()) throw new NpcRequestError("Не настроен Wi-Fi голос. Один раз запустите обновлённый sports.sh или run.sh с ноутбука для сопряжения.");
         HttpURLConnection connection = (HttpURLConnection) new URL(base + path).openConnection();
         if (cancellable) pending = connection;
-        connection.setConnectTimeout(2000); connection.setReadTimeout(("/api/audio".equals(path) || "/api/talk".equals(path)) ? 120000 : 3000);
+        connection.setConnectTimeout(2000); connection.setReadTimeout(("/api/audio".equals(path) || "/api/talk".equals(path) || "/api/greeting".equals(path)) ? 120000 : 3000);
         connection.setUseCaches(false);
         connection.setRequestProperty("Origin", base);
         connection.setRequestProperty("X-G1-Voice-Token", capability);

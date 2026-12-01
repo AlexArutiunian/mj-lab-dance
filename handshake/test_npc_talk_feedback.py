@@ -116,3 +116,32 @@ def test_barge_in_waits_for_old_worker_and_rejects_stale_queued_turn():
             with pytest.raises(ValueError):task.result(timeout=3)
         assert latest.result(timeout=3)['answer']=='answer'
         assert c.history==[dict(role='user',content='latest'),dict(role='assistant',content='answer')]
+
+
+def test_stop_before_talk_waits_for_world_ack_before_any_greeting_or_microphone():
+    from .npc_voice_server import LocalBackend
+    class World:
+        def snapshot(self,observer='quest'):
+            return dict(connected=True,focus='walker_blue',eligible=['walker_blue'],interaction={
+                'walker_blue':dict(state='stopping'),'moves_dancer_a':dict(state='unsupported',reason='No qualified idle transition')})
+        def can_talk(self,npc,observer='quest'):return True
+    class Backend(LocalBackend):
+        def speak(self,text):raise AssertionError('No greeting before world acknowledges stop')
+    app=App(Backend(),World())
+    server=ThreadingHTTPServer(('127.0.0.1',0),handler_for(app));server.expected_host=f'127.0.0.1:{server.server_port}'
+    base='http://'+server.expected_host
+    thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+    def post(path,body):
+        with urlopen(Request(base+path,json.dumps(body).encode(),headers={'Origin':base}),timeout=2) as response:return json.load(response)
+    try:
+        with pytest.raises(HTTPError):post('/api/talk',dict(npc='moves_dancer_a',stop_before_talk=True))
+        result=post('/api/talk',dict(npc='walker_blue',stop_before_talk=True,speak_greeting=True))
+        assert result['pending'] and app.conversation.state=='WAITING'
+        token=result['session']
+        with pytest.raises(HTTPError):post('/api/greeting',dict(session=token))
+        with pytest.raises(ValueError):app.respond(token,text='not yet')
+        # Cancellation is possible during the pending phase, with no microphone open.
+        post('/api/end',dict(session=token))
+        assert app.conversation.session is None
+    finally:
+        server.shutdown();server.server_close();thread.join(timeout=2)

@@ -105,6 +105,7 @@ class ExtraCrowd:
             c.reset();row['waypoint']=1;row['fallen']=False
         for group in self.groups.values():group.sync()
     def prepare(self,t):
+        self.acrobats.talk_target=getattr(self,'talk_target',None)
         self.acrobats.prepare(t)
         positions=self.data.qpos[self.free_roots[:,None]+np.array([0,1])]
         own_positions=self.data.qpos[self.own_roots[:,None]+np.array([0,1])]
@@ -121,7 +122,9 @@ class ExtraCrowd:
             yaw=Rotation.from_quat(q[[4,5,6,3]]).as_euler('xyz')[2]
             error=np.arctan2(np.sin(np.arctan2(delta[1],delta[0])-yaw),np.cos(np.arctan2(delta[1],delta[0])-yaw))
             speed=r.speed if abs(error)<.5 else 0.
-            if row['fallen'] or near[index]:speed=0.
+            talking=getattr(self,'talk_target',None)==r.name
+            if talking:error=0.
+            if row['fallen'] or near[index] or talking:speed=0.
             requests.setdefault(zone,[]).append((c,[speed,0,float(np.clip(error,-.3,.3))]))
         for zone,values in requests.items():
             prepare_batch(values,self.activity.clock(zone,t) if self.activity is not None else t)

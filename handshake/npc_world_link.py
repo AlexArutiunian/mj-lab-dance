@@ -90,7 +90,7 @@ class WorldLink:
                 npc = message.get('npc')
                 owner=message.get('observer','quest')
                 owner_eligible=observer_states.get(owner,{}).get('eligible',[])
-                if npc in owner_eligible and message.get('state') in ('LISTENING', 'THINKING', 'SPEAKING'):
+                if npc in owner_eligible and message.get('state') in ('WAITING', 'LISTENING', 'THINKING', 'SPEAKING'):
                     self.command = message
                     self.last_receive = now
                 else:
@@ -128,7 +128,8 @@ class BrainLink:
             return {'connected': connected, 'focus': view.get('focus') if connected else None,
                     'eligible': list(view.get('eligible', [])) if connected else [],
                     'npc_ids':[row['id'] for row in (self.current.get('catalog') or []) if isinstance(row,dict) and isinstance(row.get('id'),str)] or ['walker_blue','walker_amber'],
-                    'focus_source': view.get('focus_source', 'torso'),'observer':observer}
+                    'focus_source': view.get('focus_source', 'torso'),'observer':observer,
+                    'interaction':{row['id']:row['interaction'] for row in (self.current.get('catalog') or []) if isinstance(row,dict) and isinstance(row.get('id'),str) and isinstance(row.get('interaction'),dict)}}
 
     def can_talk(self, npc, observer='quest'):
         with self.lock:
@@ -158,6 +159,10 @@ class BrainLink:
                     break
                 with conversation.lock:
                     conversation.expire()
+                    if conversation.session and conversation.state=='WAITING':
+                        detail=self.snapshot(getattr(conversation,'observer','quest')).get('interaction',{}).get(conversation.npc,{})
+                        if detail.get('state')=='ready':
+                            conversation.state='LISTENING';conversation.updated=conversation.clock()
                     if conversation.session and not self.present(conversation.npc,getattr(conversation,'observer','quest')):
                         conversation.end(conversation.session)
                     command = {'stamp': self.clock(), 'npc': getattr(conversation, 'npc', None) if conversation.session else None,

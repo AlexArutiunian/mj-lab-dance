@@ -117,6 +117,7 @@ class Crowd:
         from .zone_activity import safe_attach_activity
         self.activity,self.activity_issue=safe_attach_activity(self)
     def reset(self):
+        self.visual_talk_clocks={};self.talk_target=None
         if getattr(self,'activity',None) is not None:self.activity.reset()
         if getattr(self,'omni',None) is not None:self.omni.reset()
         if getattr(self,'husky',None) is not None:self.husky.reset()
@@ -139,7 +140,15 @@ class Crowd:
         self.animate(self.data.time);mujoco.mj_forward(self.model,self.data)
     def animate(self,t):
         for r,motion,ids,bids in self.performers:
-            pos,quat=self.visual_cache[id(motion)].at(t+r.phase)
+            pauses=getattr(self,'visual_talk_clocks',{})
+            state=pauses.setdefault(r.name,dict(offset=0.,since=None))
+            held=getattr(self,'talk_target',None)==r.name
+            if held and state['since'] is None:state['since']=t
+            if not held and state['since'] is not None:
+                state['offset']+=t-state['since'];state['since']=None
+            self.visual_talk_clocks=pauses
+            phase=(state['since'] if held else t)-state['offset']
+            pos,quat=self.visual_cache[id(motion)].at(phase+r.phase)
             rot=Rotation.from_euler('z',r.yaw)
             self.data.mocap_pos[ids]=rot.apply(pos[bids])+[*r.xy,0]
             self.data.mocap_quat[ids]=(rot*Rotation.from_quat(quat[bids][:,[1,2,3,0]])).as_quat()[:,[3,0,1,2]]
@@ -148,6 +157,9 @@ class Crowd:
         if self.activity is not None:self.activity.update()
         self.animate(t);self.boxing.prepare(t)
         if self.chat is not None:
+            from .npc_interaction import stop_target,interaction_states
+            states=interaction_states(self)
+            for entity in self.chat_catalog:entity['interaction']=states.get(entity['id'],{})
             from .npc_attention import candidates
             candidate,eligible=candidates(self.hero,self.chat_entities)
             observers={};self.chat_target_position=self.data.qpos[:3].copy()
@@ -163,6 +175,7 @@ class Crowd:
                 for entity in self.chat_catalog:
                     entity['observation']=activity.get(entity['id'],{})
             self.chat_focus,self.chat_command=self.chat.tick(candidate,eligible,'quest_head' if getattr(self.hero,'viewer_heading',None) is not None else 'torso',observers,catalog=self.chat_catalog)
+            stop_target(self,self.chat_command)
             if self.chat_command and self.chat_command.get('observer') in observers:
                 self.chat_target_position=observers[self.chat_command['observer']]['position']
         if self.extra is not None:self.extra.prepare(t)
@@ -191,9 +204,13 @@ class Crowd:
             near=any(np.linalg.norm(q[:2]-p)<(1.6 if j==0 else 1.25) for j,p in enumerate(positions) if j!=index+1)
             if near or row['fallen']:speed=0
             nav.set_command([speed,0,np.clip(1.3*error,-.45,.45)],local_t)
-            if self.chat is not None and self.chat_focus==r.name and r.role=='walk' and not row['fallen']:
+            if self.chat is not None and self.chat_command and self.chat_command.get('npc')==r.name and r.role in ('walk','run') and not row['fallen']:
                 from .npc_attention import turn_command
+                row.setdefault('talk_previous_mode',nav.mode)
+                nav.mode=1
                 nav.set_command(turn_command(q,self.chat_target_position,yaw),local_t)
+            elif 'talk_previous_mode' in row:
+                nav.mode=row.pop('talk_previous_mode')
             nav.tick(q,local_t,local_t,c.dt)
             reference=nav
             if self.chat is not None:

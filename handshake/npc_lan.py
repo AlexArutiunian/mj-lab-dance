@@ -102,7 +102,7 @@ class LanVoice:
                 with owner.stats_lock:
                     if proxy:owner.proxy_requests+=1
                     else:owner.quest_requests+=1;owner.last_quest=time.monotonic()
-                paths={'/api/state','/api/talk','/api/audio','/api/text','/api/end','/api/interrupt','/api/playback'}
+                paths={'/api/state','/api/talk','/api/greeting','/api/audio','/api/text','/api/end','/api/interrupt','/api/playback'}
                 if self.path not in paths or (self.command=='GET' and self.path!='/api/state'):
                     return self.reply(404,b'{"error":"Unknown voice action"}')
                 try:
@@ -130,7 +130,7 @@ class LanVoice:
                             body=json.dumps(data).encode();headers['Content-Type']='application/json'
                     request=Request(owner.base+self.path,data=body,headers=headers)
                     try:
-                        with owner.http.open(request,timeout=115 if self.path in ('/api/audio','/api/text','/api/talk') else 4) as response:
+                        with owner.http.open(request,timeout=115 if self.path in ('/api/audio','/api/text','/api/talk','/api/greeting') else 4) as response:
                             raw=response.read(12*1024*1024+1)
                             if len(raw)>12*1024*1024:raise ValueError('Reply bound')
                             self.reply(response.status,raw)

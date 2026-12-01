@@ -13,9 +13,18 @@ def test_java_turn_endpoint_barge_in_and_output_echo(tmp_path):
     harness.write_text('''
 import com.oculus.xrsamples.xrbodyfaceeyesocial.G1VoiceTurnDetector;
 import com.oculus.xrsamples.xrbodyfaceeyesocial.G1VoiceEchoGuard;
+import com.oculus.xrsamples.xrbodyfaceeyesocial.G1GazeTalkGate;
 public class VoiceTest {
  static void check(boolean b,String label) { if(!b)throw new AssertionError(label); }
  public static void main(String[] args) {
+  G1GazeTalkGate g=new G1GazeTalkGate();
+  check(g.update("npc",0,true),"gaze starts once");
+  check(!g.update("npc",500,true),"held gaze must not repeat");
+  g.block("npc");check(!g.update("npc",1000,true),"END must not instantly reopen");
+  g.update("",1100,true);g.update("",2600,true);
+  check(g.update("npc",2700,true),"new gaze encounter can reopen");
+  check(!g.update("other",2800,false),"do not open while another conversation active");
+  check(g.update("other",2900,true),"new NPC after session ends");
   G1VoiceTurnDetector d=new G1VoiceTurnDetector();
   for(int i=0;i<1000;i++)check(d.accept(.001,20,false,false)==0,"silence must never submit");
   check(d.accept(.1,20,false,false)==0,"spike");
@@ -49,6 +58,6 @@ public class VoiceTest {
  }
 }
 ''')
-    subprocess.run(['javac','-d',str(tmp_path),str(root/'G1VoiceTurnDetector.java'),str(root/'G1VoiceEchoGuard.java'),str(harness)],check=True,capture_output=True,text=True)
+    subprocess.run(['javac','-d',str(tmp_path),str(root/'G1VoiceTurnDetector.java'),str(root/'G1VoiceEchoGuard.java'),str(root/'G1GazeTalkGate.java'),str(harness)],check=True,capture_output=True,text=True)
     result=subprocess.run(['java','-cp',str(tmp_path),'VoiceTest'],capture_output=True,text=True)
     assert result.returncode==0,result.stdout+result.stderr

@@ -143,6 +143,29 @@ class App:
         self.cloud = cloud
         self.mode = 'local'
 
+    def greeting(self, session, speak=True):
+        c=self.conversation
+        with c.lock:
+            c.require(session)
+            if c.state=='WAITING':
+                raise TalkUnavailable('NPC ещё завершает движение.')
+            npc=c.npc
+            generation=c.generation
+        greeting=PERSONAS[npc].greeting
+        audio=None;warning=None
+        if speak:
+            try:audio=self.backend.speak(greeting)
+            except (URLError,TimeoutError,ValueError,OSError):
+                warning='Синтез речи недоступен; приветствие доступно текстом'
+        with c.lock:
+            c.require(session)
+            if generation!=c.generation:raise ValueError('Приветствие отменено')
+            if audio:
+                from .npc_gestures import speech_features
+                c.speech=speech_features(audio)
+        return {'session':session,'greeting':greeting,'generation':generation,
+                'audio':base64.b64encode(audio).decode() if audio else None,'warning':warning}
+
     def respond(self, session, text=None, audio=None, suffix='webm', expected_generation=None):
         if expected_generation is None:
             if not self.worker.acquire(blocking=False):
@@ -161,6 +184,8 @@ class App:
         try:
             with self.conversation.lock:
                 self.conversation.require(session)
+                if self.conversation.state=='WAITING':
+                    raise ValueError('NPC ещё завершает движение')
                 if expected_generation is not None and self.conversation.generation != expected_generation:
                     raise ValueError('Реплика отменена')
                 self.conversation.interrupt(session)
@@ -240,6 +265,7 @@ def handler_for(app):
                     observer=self.headers.get('X-Observer','quest')
                     return self.send(200, {'state': c.state, 'busy': c.session is not None,
                         'protocol_version':2,'desktop_observers':True,
+                        'waiting':c.state=='WAITING',
                         'own_session':bool(c.session and getattr(c,'observer','quest')==observer),
                         'conversation_npc':c.npc if c.session and getattr(c,'observer','quest')==observer else None,
                         'cloud_available': app.cloud is not None, 'mode': app.mode,
@@ -285,30 +311,24 @@ def handler_for(app):
                         raise ValueError('Requested brain unavailable')
                     if app.world and not app.world.can_talk(npc,observer):
                         raise TalkUnavailable(explain_talk_unavailable(app.world,npc,observer))
+                    if body.get('stop_before_talk'):
+                        detail=app.world.snapshot(observer).get('interaction',{}).get(npc,{}) if app.world else {}
+                        if not detail:
+                            raise TalkUnavailable('Нужен новый запуск мира для остановки NPC перед разговором.')
+                        if detail.get('state')=='unsupported':
+                            raise TalkUnavailable(detail.get('reason','Безопасная остановка этого NPC пока не подключена.'))
                     with c.lock:
                         if c.session:
                             raise TalkUnavailable('Другой разговор уже идёт. Завершите его перед новым TALK.')
                         session = c.begin(npc)
                         c.observer=observer
                         app.mode = mode
-                    greeting = PERSONAS[npc].greeting
-                    audio = None
-                    warning = None
-                    # Explicit native opt-in keeps older text clients fast and compatible.
-                    if body.get('speak_greeting'):
-                        try:
-                            audio = app.backend.speak(greeting)
-                        except (URLError, TimeoutError, ValueError, OSError):
-                            warning = 'Синтез речи недоступен; приветствие доступно текстом'
-                    with c.lock:
-                        c.require(session)
-                        generation = c.generation
-                        if audio:
-                            from .npc_gestures import speech_features
-                            c.speech = speech_features(audio)
-                    return self.send(200, {'session': session, 'greeting': greeting,
-                        'generation': generation, 'audio': base64.b64encode(audio).decode() if audio else None,
-                        'warning': warning})
+                    if body.get('stop_before_talk'):
+                        with c.lock:c.state='WAITING';c.updated=c.clock()
+                        return self.send(200, {'session':session,'pending':True})
+                    return self.send(200, app.greeting(session,body.get('speak_greeting',False)))
+                if self.path == '/api/greeting':
+                    return self.send(200,app.greeting(body.get('session')))
                 if self.path == '/api/end':
                     c.end(body.get('session'))
                     return self.send(200, {'ok': True})

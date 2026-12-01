@@ -118,7 +118,7 @@ class MicroduckCrowd:
         for c,(_,_,xy,yaw) in zip(self.rows,self.homes):c.reset(xy,yaw)
         mujoco.mj_forward(self.rows[0].model,self.rows[0].data)
     def prepare(self,t):
-        for c in self.rows:c.prepare(t)
+        for c in self.rows:c.prepare(t,np.zeros(13) if getattr(self,'talk_target',None)==c.name else None)
     def apply(self):
         for c in self.rows:c.apply()
     def status(self):return [c.status() for c in self.rows]

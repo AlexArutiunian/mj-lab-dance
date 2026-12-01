@@ -49,6 +49,7 @@ class AcrobatCrowd:
         self.reset()
     def reset(self):
         for row in self.rows:
+            row.pop('talk_since',None)
             c=row['flip'];w=row['walk'];self.data.qpos[c.root_q:c.root_q+7]=row['home']
             self.data.qpos[c.qa]=DEFAULT;self.data.qvel[c.root_v:c.root_v+6]=0;self.data.qvel[c.va]=0
             c.reset();w.reset_feedback();row.update(mode='rest',next_flip=self.data.time+2+row['index']*2.5,return_started=None,blocked_since=None,landings=[])
@@ -57,6 +58,10 @@ class AcrobatCrowd:
         player=self.data.qpos[:2]
         for row in self.rows:
             c=row['flip'];w=row['walk'];q=self.data.qpos[c.root_q:c.root_q+7]
+            if row.get('talk_since') is not None and getattr(self,'talk_target',None)!=row['name']:
+                held=t-row.pop('talk_since')
+                row['next_flip']+=held
+                if row.get('return_started') is not None:row['return_started']+=held
             rot=Rotation.from_quat(q[[4,5,6,3]]);tilt=np.arccos(np.clip(rot.as_matrix()[2,2],-1,1))
             # Remain passive after a failed landing rather than teleporting home.
             if q[2]<.16 or (tilt>1.2 and (c.started is None or t-c.started>3)):
@@ -64,6 +69,10 @@ class AcrobatCrowd:
             if row['mode']=='flip' and t-c.started>3 and c.ready():
                 row['landings'].append(c.attempt_result())
                 row['mode']='return';row['return_started']=t;w.reset_feedback()
+            if getattr(self,'talk_target',None)==row['name'] and row['mode'] not in ('flip','fallen'):
+                row.setdefault('talk_since',t)
+                w.prepare(t,[0,0,0])
+                continue
             if row['mode']=='return':
                 delta=row['home'][:2]-q[:2];distance=np.linalg.norm(delta)
                 yaw=rot.as_euler('xyz')[2];goal_yaw=np.arctan2(delta[1],delta[0]) if distance>.15 else np.pi/2

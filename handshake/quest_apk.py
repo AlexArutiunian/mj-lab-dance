@@ -20,7 +20,7 @@ def validate_npc_voice_apk(path):
         with ZipFile(path) as archive:
             dex=b''.join(archive.read(name) for name in archive.namelist() if name.endswith('.dex'))
             native=archive.read('lib/arm64-v8a/libxrbodyfaceeyesocial.so')
-            if not all(token in dex for token in (b'G1NpcVoice',b'AudioRecord',b'AudioTrack',b'npc_lan.json',b'X-G1-Voice-Token',b'G1VoiceTurnDetector',b'G1VoiceEchoGuard',b'X-Reply-Generation')):
+            if not all(token in dex for token in (b'G1NpcVoice',b'AudioRecord',b'AudioTrack',b'npc_lan.json',b'X-G1-Voice-Token',b'G1VoiceTurnDetector',b'G1VoiceEchoGuard',b'X-Reply-Generation',b'G1GazeTalkGate',b'stop_before_talk')):
                 raise ValueError('Missing Java microphone/playback transport')
             if not all(token in native for token in (b'g1NpcAction',b'g1NpcStatus',b'NPC TALK',b'SEND NOW')):
                 raise ValueError('Missing native voice menu/JNI hooks')
