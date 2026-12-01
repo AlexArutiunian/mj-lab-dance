@@ -19,6 +19,17 @@ def read_video_ack(sock):
     raise ConnectionError('Invalid Quest video acknowledgement')
 
 
+def fit_frame(frame,width,height):
+    """Preserve camera aspect ratio inside the native panel's fixed texture."""
+    h,w=frame.shape[:2]
+    scale=min(width/w,height/h)
+    out_w=max(1,min(width,round(w*scale)));out_h=max(1,min(height,round(h*scale)))
+    resized=cv2.resize(frame,(out_w,out_h)) if (out_w,out_h)!=(w,h) else frame
+    left=(width-out_w)//2;top=(height-out_h)//2
+    return cv2.copyMakeBorder(resized,top,height-out_h-top,left,width-out_w-left,
+                              cv2.BORDER_CONSTANT,value=(12,16,20))
+
+
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--host',required=True)
     parser.add_argument('--port',type=int,default=10082)
@@ -42,7 +53,7 @@ def main():
             last=now;seq+=1
             # VRMenu's image UVs already account for top-left image origin.
             tick=time.perf_counter()
-            bgr=cv2.cvtColor(cv2.resize(frame,(args.width,args.height)),cv2.COLOR_RGB2BGR)
+            bgr=cv2.cvtColor(fit_frame(frame,args.width,args.height),cv2.COLOR_RGB2BGR)
             ok,jpeg=cv2.imencode('.jpg',bgr,[cv2.IMWRITE_JPEG_QUALITY,args.quality])
             if not ok:continue
             raw=jpeg.tobytes();encodings.append((time.perf_counter()-tick)*1000);sizes.append(len(raw))
