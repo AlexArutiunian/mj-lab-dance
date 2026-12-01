@@ -1,5 +1,15 @@
 # Project status
 
+2026-12-01 G1 Moves optional profile: two physical dancers replace only
+visual dancers; third G1 performs karate. Three dance and two karate
+policies prepared, primary160D exports use privileged sim state. Source
+obs/action parity over32 states/clip: max<2.9e-7/7.2e-7. Fifteen Euler
+60s/3seed runs pass, >=3 cycles without reset; separate implicitfast runs
+and common-world3s smoke recorded. Full CPU world72/371ms p50/p95 does
+not meet20ms; CUDA/Quest gates NOT_RUN. Flags default0. Main G1 unchanged.
+Microduck additional3x360s:3 full routes and20 squat/stand cycles, no falls
+or warnings. See [G1 Moves](../handshake/G1_MOVES_RU.md).
+
 2026-12-01 Microduck optional NPC group: two physical robots, original
 Space legs model, CPU walk/sitstand ONNX, pinned revision and SHA256.
 3x60s at dt.004 and 3x60s at dt.005 pass without falls/warnings; walker

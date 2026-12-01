@@ -72,10 +72,13 @@ def main():
     if os.environ.get('G1_WORLD','district')=='district' and os.environ.get('G1_CROWD','1')=='1' and os.environ.get('G1_MICRODUCK','0')=='1':
         from .prepare_microduck import ROOT as DUCK_ROOT,EXPECTED
         paths += [str(DUCK_ROOT/name) for name in EXPECTED]
+    if os.environ.get('G1_WORLD','district')=='district' and os.environ.get('G1_CROWD','1')=='1' and os.environ.get('G1_MOVES_NPCS','0')=='1':
+        from .prepare_g1_moves import ROOT as MOVES_ROOT,FILES
+        paths += [str(MOVES_ROOT/name) for name in FILES]
     paths.append(str(calibration))
     missing = [p for p in paths if not Path(p).exists()]
     if missing:
-        raise SystemExit('Не найдены зависимости. Ассеты: bash handshake/prepare_district.sh; политики NPC: python3 -m handshake.prepare_npc_policies; Microduck: python3 -m handshake.prepare_microduck\n' + '\n'.join(missing))
+        raise SystemExit('Не найдены зависимости. Ассеты: bash handshake/prepare_district.sh; политики NPC: python3 -m handshake.prepare_npc_policies; Microduck: python3 -m handshake.prepare_microduck; G1 Moves: python3 -m handshake.prepare_g1_moves\n' + '\n'.join(missing))
     dependency=subprocess.run([paths[0],'-c','import pathfinding'],capture_output=True,text=True)
     if dependency.returncode:
         raise SystemExit('Нужна зависимость автопилота: /home/al/.venvs/fab-l/bin/python -m pip install -r handshake/requirements-autopilot.txt')

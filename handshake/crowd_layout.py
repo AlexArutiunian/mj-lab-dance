@@ -43,3 +43,9 @@ for _r in RESIDENTS:
         _updated.append(replace(_r,xy=transform_point(_key,_r.xy),yaw=_r.yaw+PLACEMENTS[_key][1]))
 RESIDENTS=tuple(_updated)
 ROUTES={r.name:NPC_ROUTES[r.name] for r in RESIDENTS if r.role in ('walk','run')}
+
+
+def selected_residents():
+    """The experimental physical dance profile replaces only visual dancers."""
+    import os
+    return tuple(r for r in RESIDENTS if r.role!='dance') if os.environ.get('G1_MOVES_NPCS','0')=='1' else RESIDENTS

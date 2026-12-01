@@ -534,3 +534,22 @@ Isolated paired tick p95 1.19..1.95ms. Test suite21 pass, includes three
 new mapping/no-state-write/reset-preservation checks; preflight with
 G1_MICRODUCK=1 --camera off --check passes. Images inspected separately.
 Main G1 teleoperation and current session unchanged.
+
+2026-12-01 optional physical G1 Moves profile, no live restart. Pinned
+dataset9ed267d/code85cadbe/mjlab e788f29; five chosen primary160D exports,
+43 required files28MB, SHA256 and license/provenance tracked, binaries
+external. Audited standalone CPU runner, source XML and ONNX metadata;
+obs/action parity32 states per clip max<2.9e-7/7.2e-7. All5 clips3seeds
+60s Euler dt.004 pass, 3 dance or7 karate cycles without reset; nominal
+upstream5ms cycles also pass. Own shared3-actor flat scene60s passes.
+NSE154 M15 drift2.58m/min versus primary160 .45m, chose privileged sim
+state primary version; no hardware perception claim. Original gains,
+armature, effort limits, masses/inertias preserved. Only actions->position
+actuators at50Hz; scene physics remains250Hz. Tracking failure separated
+from physical fall, stage bounds2.5m, no hidden recovery. Default flags0.
+Common full-world3s CPU smoke with both new groups passes no warnings,
+no hero/newNPC falls. CPU p50/p95 72/371ms fails20ms; CUDA/Quest NOT_RUN.
+24 core/optional tests pass, three browser map tests passed earlier.
+Microduck endurance3x360s passes: 12legs=3 routes,20 squat cycles, no
+falls/warnings, ~53.7m walk and ~.6m sitter drift per run. Camera collision
+check on7916geom scene median/p95 .46/.55ms, no whole-world FPS claim.

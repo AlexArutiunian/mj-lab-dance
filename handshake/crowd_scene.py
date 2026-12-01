@@ -4,7 +4,7 @@ import xml.etree.ElementTree as ET
 import json
 import mujoco
 import numpy as np
-from .crowd_layout import RESIDENTS
+from .crowd_layout import RESIDENTS,selected_residents
 
 ROBOT=Path('/home/al/Github/GR00T-WholeBodyControl/gear_sonic/data/assets/robot_description/mjcf/g1_29dof_rev_1_0.xml')
 
@@ -15,8 +15,9 @@ def robot_root():
     for mesh in root.findall('asset/mesh'):mesh.set('file',str(meshdir/mesh.get('file')))
     return root
 
-def add_residents(spec,residents=RESIDENTS):
+def add_residents(spec,residents=None):
     """Five physical free robots; performers are explicitly visual mocap rigs."""
+    if residents is None:residents=selected_residents()
     for resident in residents:
         root=robot_root()
         if resident.role=='spar':
@@ -60,4 +61,8 @@ def add_residents(spec,residents=RESIDENTS):
     if enabled():
         from .microduck_npc import attach
         metadata+=attach(spec)
+    from .g1_moves_npc import enabled as moves_enabled
+    if moves_enabled():
+        from .g1_moves_npc import attach as attach_moves
+        metadata+=attach_moves(spec)
     return metadata
