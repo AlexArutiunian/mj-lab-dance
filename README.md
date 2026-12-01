@@ -1,6 +1,6 @@
 # WearBench-G1
 
-Транспорт в разработке: [физическая посадка G1, SONIC/GRAIL/METATRON и автономный шаттл или вагончик](handshake/TRANSPORT_DEVELOPMENT_RU.md).
+Транспорт в разработке: [физическая посадка G1, SONIC/GRAIL/METATRON и автономный шаттл или вагончик](handshake/TRANSPORT_DEVELOPMENT_RU.md). Исправлен скрытый reset при восстановлении SONIC; сама посадка пока не проверена.
 
 Интерактивный мир: [принципы физической достоверности](handshake/WORLD_PRINCIPLES_RU.md), [план трёх районов](handshake/DISTRICTS_PLAN_RU.md), [каталог спортивных политик и новых NPC](handshake/SPORT_POLICIES_SPEC_RU.md).
 

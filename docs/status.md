@@ -1,5 +1,14 @@
 # Project status
 
+2026-12-01 transport preparation: incoming specification audited. SONIC
+rearming now primes feedback from the current state without resetting the
+world. Regression reproduced an unintended reference-position teleport
+before the fix. Two CPU ONNX/hold variants preserve qpos/qvel, time, world
+forces, last command in hold mode, fingers and fall state. 26 existing
+controller/reset/navigation/physics tests also pass, including a 3 s G1
+hold. Seating reference selection, seat contacts, vehicle and Quest remain
+NOT_RUN. Default backend unchanged. See [transport](../handshake/TRANSPORT_DEVELOPMENT_RU.md).
+
 2026-12-01 three-district layout: entertainment south, services center,
 industry north. Complete venue frames, house orientations, objects, NPC
 starts/routes, map and approaches moved together. Reserved sites explicitly

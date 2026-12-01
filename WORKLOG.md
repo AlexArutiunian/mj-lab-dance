@@ -486,3 +486,14 @@ skips; instanthmr map/browser7 pass; C++ gaze test pass; sh run.sh --check
 passes. Repeated check_district_layout: all15 paths reachable,500 physical
 steps,0 warnings,ngeom7897,seed0,MuJoCo3.5.0,dt.004,1 world,no NPC policies.
 GPU/Quest/live session not started.
+
+2026-12-01 watched remote and integrated transport specs d1ed36f/6a07ecc.
+Audit reproduced unintended world reset on SONIC ready=False: actual root
+(4,5) replaced by reference(90,80). compute_control now primes observation
+history from current state, preserves physical arrays/time/fallen/last
+action; explicit reset APIs unchanged. Regression fails before patch and
+passes after, both infer=False and real CPU ONNX infer=True. Existing
+controller/reset/navigation/physics suite26 pass; new2 variants pass.
+Physical G1/Inspire nominal hold3s no falls/warnings. No vehicle, seating
+claim, new policy download, GPU load or Quest launch. Transport doc audit
+records NOT_RUN stages and lack of identified local sitting reference.

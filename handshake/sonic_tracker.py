@@ -121,11 +121,16 @@ class SonicTracker:
         if target.shape!=(24,) or not np.isfinite(target).all():raise ValueError('Expected 24 finite Inspire joint targets')
         if self.inspire:self.finger_target=np.clip(target,self.finger_ranges[:,0],self.finger_ranges[:,1])
     def compute_control(self,buffer,t,infer=True):
-        if not self.ready:self.reset(buffer.at(t)[0])
         root_q=getattr(self,'root_q',0);root_v=getattr(self,'root_v',0)
         actual=Rotation.from_quat(self.data.qpos[root_q+np.array([4,5,6,3])])
-        self.history.append((self.data.qvel[root_v+3:root_v+6].copy(),(self.data.qpos[self.body_q]-self.default)[ISAAC_TO_MJ],
-                             self.data.qvel[self.body_v][ISAAC_TO_MJ].copy(),self.last_action.copy(),actual.inv().apply([0,0,-1.])))
+        feedback=(self.data.qvel[root_v+3:root_v+6].copy(),(self.data.qpos[self.body_q]-self.default)[ISAAC_TO_MJ],
+                  self.data.qvel[self.body_v][ISAAC_TO_MJ].copy(),self.last_action.copy(),actual.inv().apply([0,0,-1.]))
+        if not self.ready:
+            # Reprime controller observations from the current physical state.
+            # Only explicit reset()/reset_robot() may initialize or move bodies.
+            self.history=deque((tuple(v.copy() for v in feedback) for _ in range(10)),maxlen=10)
+            self.ready=True
+        self.history.append(feedback)
         if not infer:return self.default+self.last_action[np.argsort(ISAAC_TO_MJ)]*self.scale
         times=t+self.steps*self.dt
         if hasattr(buffer,'at_many'):qs,vs=buffer.at_many(times)
