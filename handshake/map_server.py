@@ -94,6 +94,7 @@ def main():
     worker=threading.Thread(target=server.serve_forever,daemon=True);worker.start()
     print(f'Карта: http://127.0.0.1:{args.port}/',flush=True)
     begin=time.monotonic();sender=None
+    map_choices=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);map_choices.bind(('127.0.0.1',15564));map_choices.setblocking(False)
     def active():
         if args.parent_pid and not Path(f'/proc/{args.parent_pid}').exists():return False
         return not stop.is_set() and (not args.seconds or time.monotonic()-begin<args.seconds)
@@ -113,6 +114,14 @@ def main():
                     try:
                         while active():
                             tick=time.monotonic()
+                            choice=None
+                            while True:
+                                try:packet,_=map_choices.recvfrom(32)
+                                except BlockingIOError:break
+                                if len(packet)==8 and packet[:4]==b'G1MD':
+                                    value=struct.unpack_from('<I',packet,4)[0]
+                                    if value<=3:choice=value
+                            if choice is not None:page.evaluate('index=>window.g1SelectDistrictByIndex(index)',choice)
                             stamp=(WEB/'index.html').stat().st_mtime_ns
                             if stamp!=html_stamp:
                                 try:
@@ -125,7 +134,9 @@ def main():
                                     continue
                             if args.quest_host:
                                 state=read_state(args.status)
-                                data=page.evaluate('window.g1MapTargets ? window.g1MapTargets() : []') if state.get('fresh') and state.get('autopilot',{}).get('enabled') and not state.get('fallen') and state.get('navigation_mode') in (1,2) and not state.get('carry_mode') else []
+                                data=page.evaluate('window.g1MapTargets ? window.g1MapTargets() : []')
+                                navigable=state.get('fresh') and state.get('autopilot',{}).get('enabled') and not state.get('fallen') and state.get('navigation_mode') in (1,2) and not state.get('carry_mode')
+                                if not navigable:data=[row for row in data if row['index']>=1000]
                                 packet=map_target_packet(data)
                                 with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as meta:meta.sendto(packet,(args.quest_host,10088))
                             raw=page.screenshot(type='png');writer.write(np.asarray(Image.open(io.BytesIO(raw)).convert('RGB')))
@@ -136,6 +147,7 @@ def main():
             while active() and not stop.wait(.5):
                 if args.seconds and time.monotonic()-begin>=args.seconds:break
     finally:
+        map_choices.close()
         if sender is not None:
             try:os.killpg(sender.pid,signal.SIGTERM);sender.wait(timeout=3)
             except (ProcessLookupError,subprocess.TimeoutExpired):pass

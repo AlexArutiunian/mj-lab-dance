@@ -5,7 +5,8 @@ import xml.etree.ElementTree as ET
 import mujoco
 import numpy as np
 from .district_assets import ROOT,box,numbers,convert,ASSET_REVISION
-from .district_layout import EXTRA_HOUSES,VENUES,FREIGHT,CAR_PARKS
+from .district_layout import SOURCE_VENUES as VENUES,HOUSE_PLACEMENTS,CAR_PARKS,ROAD_START,ROAD_END,SOURCE_CENTERS
+FREIGHT=SOURCE_CENTERS['station']
 
 
 def scaled_asset(slug,scale=(1,1,1)):
@@ -38,15 +39,15 @@ def add_district(spec,scene_path):
     def attach(slug,name,pos,yaw=0,scale=(1,1,1)):
         child=scaled_asset(slug,scale);frame=spec.worldbody.add_frame(name=name+'_frame',pos=pos,quat=[np.cos(yaw/2),0,0,np.sin(yaw/2)])
         spec.attach(child,prefix=name+'_',frame=frame);info['assets'].append(dict(asset=slug,name=name,pos=pos));return name
-    for index,y in EXTRA_HOUSES:
+    for _,index,house_x,y,house_yaw in HOUSE_PLACEMENTS[1:]:
         path=base/f'train_{index}_ceiling.xml';house,doors=house_spec(path)
         # Extra houses retain articulated fixtures; portable clutter is fixed to
         # avoid simulating hundreds of unobserved free objects in distant rooms.
         for joint in list(house.joints):
             if joint.type==mujoco.mjtJoint.mjJNT_FREE:house.delete(joint)
-        frame=spec.worldbody.add_frame(name=f'district_house{index}',pos=[5,y,0],quat=[np.sqrt(.5),0,0,-np.sqrt(.5)])
+        frame=spec.worldbody.add_frame(name=f'district_house{index}',pos=[house_x,y,0],quat=[np.cos(house_yaw/2),0,0,np.sin(house_yaw/2)])
         spec.attach(house,prefix=f'district_house{index}_',frame=frame)
-        info['houses'].append(dict(index=index,pos=[5,y,0],source=str(path),restored_hinges=doors))
+        info['houses'].append(dict(index=index,pos=[house_x,y,0],source=str(path),restored_hinges=doors))
     world=spec.worldbody
     textures=Path(scene_path).parent.parent.parent/'objects/thor/Textures'
     for key,file in [('wood','TexturesCom_WornWood2_albedo_S.png'),('tile','BlackMarbleTiles.png')]:
@@ -60,7 +61,10 @@ def add_district(spec,scene_path):
         from PIL import Image,ImageDraw,ImageFont
         p=ROOT/'signs';p.mkdir(exist_ok=True);path=p/(name+'.png')
         image=Image.new('RGB',(768,192),(25,39,44));draw=ImageDraw.Draw(image)
-        font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',52)
+        font_size=52
+        font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',font_size)
+        while draw.textbbox((0,0),text,font=font)[2]>720 and font_size>22:
+            font_size-=2; font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',font_size)
         draw.text((384,96),text,font=font,anchor='mm',fill=(240,225,187));image.save(path)
         spec.add_texture(name=name+'_tex',type=mujoco.mjtTexture.mjTEXTURE_2D,file=str(path))
         mat=spec.add_material(name=name+'_mat');mat.textures[1]=name+'_tex'
@@ -69,8 +73,8 @@ def add_district(spec,scene_path):
         g.quat=[np.cos(yaw/2),0,0,np.sin(yaw/2)]
     # Extend the existing street with unobstructed sidewalks and crosswalks.
     for name,x,width,color in [('road',0,2,(.12,.14,.16,1)),('walk_e',3.4,1.3,(.57,.56,.52,1)),('walk_w',-4,1.7,(.57,.56,.52,1))]:
-        world.add_geom(name='district_'+name,type=mujoco.mjtGeom.mjGEOM_BOX,pos=[x,58,.004],size=[width,74,.001],rgba=color,group=2,contype=0,conaffinity=0)
-    for y in range(-12,132,4):
+        world.add_geom(name='district_'+name,type=mujoco.mjtGeom.mjGEOM_BOX,pos=[x,(ROAD_START+ROAD_END)/2,.004],size=[width,(ROAD_END-ROAD_START)/2,.001],rgba=color,group=2,contype=0,conaffinity=0)
+    for y in range(0,ROAD_END,4):
         world.add_geom(name=f'district_line{y}',type=mujoco.mjtGeom.mjGEOM_BOX,pos=[0,y,.007],size=[.04,.8,.001],rgba=[.95,.88,.64,1],group=2,contype=0,conaffinity=0)
     for y in [4,27,47,65]:
         for x in np.arange(-1.6,1.8,.55):
@@ -165,6 +169,16 @@ def add_district(spec,scene_path):
     from .warehouse_scene import add_warehouse
     info['warehouse']=add_warehouse(spec)
     add_bar_items(spec)
+    from .district_transform import relocate,add_reserves
+    relocate(spec,info);add_reserves(spec)
+    from .district_layout import DISTRICTS,RESERVES
+    for key,z in DISTRICTS.items():
+        y=z['bounds'][1]
+        label('district_title_'+key,z['title'],[6.5,y,2.4],-np.pi/2)
+        solid('district_post_'+key,[6.5,y,1.1],[.045,.045,1.1],(.3,.34,.36,1))
+    for key,z in RESERVES.items():
+        x,y=z['center'];side=1 if x<0 else -1
+        label('planned_label_'+key,'ПЛАН / '+z['title'],[x+side*z['half'][0],y,1.2],0 if side==1 else np.pi)
     return info
 
 

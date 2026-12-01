@@ -92,6 +92,9 @@ def main():
                         tracking_status='LIVE TRACKING'
             if now-last_render>=1/30:
                 for command in controls.read():
+                    if command[0]==14:
+                        if command[1] in (0.,1.,2.,3.):sock.sendto(struct.pack('<4sI',b'G1MD',int(command[1])),('127.0.0.1',15564))
+                        continue
                     orbit.apply(*command)
                     if args.physics:
                         sock.sendto(PACKET.pack(b'G1VC',*command),('127.0.0.1',15563))

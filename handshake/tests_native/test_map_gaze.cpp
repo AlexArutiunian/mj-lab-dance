@@ -26,4 +26,14 @@ int main(){
     assert(fired==1 && gaze.Selected()->id==2);
     target.goalX=std::numeric_limits<float>::quiet_NaN();data=packet(target);assert(!gaze.Receive(data.data(),data.size(),13));
     data[0]='X';assert(!gaze.Receive(data.data(),data.size(),13));
+    assert(G1MapDistrictIndex(1)==-1 && G1MapDistrictIndex(15)==-1);
+    assert(G1MapDistrictIndex(999)==-1 && G1MapDistrictIndex(1004)==-1);
+    for(uint32_t id=1000;id<=1003;++id){
+        gaze.ClearSelection();
+        G1MapTarget region{id,.4f,.4f,.6f,.6f,0,0,"MAP REGION"};
+        auto bytes=packet(region);assert(gaze.Receive(bytes.data(),bytes.size(),20));
+        int hits=0;for(int i=0;i<30;++i)hits+=gaze.Step({0,0,2},{0,0,-1},20+i*.05,.05,true);
+        assert(hits==1 && G1MapDistrictIndex(gaze.Selected()->id)==int(id-1000));
+        gaze.ClearSelection();assert(!gaze.Chosen());
+    }
 }

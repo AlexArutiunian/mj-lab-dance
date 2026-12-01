@@ -56,7 +56,13 @@ def inflate(occupied,origin,resolution,radius,timestamp):
 
 
 class SceneCostmap:
-    def __init__(self,model,data,resolution=.15,radius=.38,bounds=(-26,-24,30,142),height=(.12,1.55)):
+    def __init__(self,model,data,resolution=.15,radius=.38,bounds=None,height=(.12,1.55)):
+        if bounds is None:
+            try:model.geom('district_road')
+            except KeyError:bounds=(-26,-24,30,142)
+            else:
+                from .district_layout import NAVIGATION_BOUNDS
+                bounds=NAVIGATION_BOUNDS
         self.model=model;self.resolution=resolution;self.radius=radius;self.height=height
         self.origin=np.asarray(bounds[:2],float)
         self.shape=tuple(np.ceil((np.asarray(bounds[2:])-self.origin)/resolution).astype(int)[::-1])

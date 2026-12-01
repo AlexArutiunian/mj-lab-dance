@@ -27,6 +27,12 @@ RESIDENTS=(
     ExtraResident('go2_companion','go2_him',(.9,82.),-np.pi/2,((.9,82.),(.9,74.)),.25),
 )
 
+# Synchronize starts and paths with the metric district layout.
+from dataclasses import replace
+from .district_layout import NPC_ROUTES,transform_point,PLACEMENTS
+RESIDENTS=tuple(replace(r,xy=NPC_ROUTES[r.name][0],route=NPC_ROUTES[r.name],
+    yaw=float(np.arctan2(NPC_ROUTES[r.name][1][1]-NPC_ROUTES[r.name][0][1],NPC_ROUTES[r.name][1][0]-NPC_ROUTES[r.name][0][0]))) for r in RESIDENTS)
+
 def enabled():return os.environ.get('G1_EXTRA_NPCS','1')=='1'
 
 def selected_residents():
@@ -65,9 +71,10 @@ def attach(spec,residents=None):
     world=root.find('worldbody')
     for item in list(world):
         if item.tag!='body':world.remove(item)
-    frame=spec.worldbody.add_frame(name='h2_exhibit_frame',pos=[-13,51,0])
+    h2pos=transform_point('workshop',(-13,51,0));h2yaw=PLACEMENTS['workshop'][1]
+    frame=spec.worldbody.add_frame(name='h2_exhibit_frame',pos=h2pos,quat=[np.cos(h2yaw/2),0,0,np.sin(h2yaw/2)])
     spec.attach(mujoco.MjSpec.from_string(ET.tostring(root,encoding='unicode')),prefix='h2_exhibit_',frame=frame)
-    metadata.append(dict(name='h2_exhibit',role='exhibit',robot='h2',xy=(-13,51),physical=False,controller='none'))
+    metadata.append(dict(name='h2_exhibit',role='exhibit',robot='h2',xy=h2pos[:2],physical=False,controller='none'))
     return metadata
 
 

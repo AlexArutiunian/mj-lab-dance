@@ -53,6 +53,9 @@ def main():
     apk = ROOT / 'handshake_runs/checkpoints/20261129-quest-menu/G1Teleop.apk'
     latest_apk=ROOT/'handshake_runs/checkpoints/20261130-video-reconnect/G1Teleop.apk'
     if latest_apk.exists():apk=latest_apk
+    if os.environ.get('G1_WORLD','district')=='district':
+        apk=ROOT/'handshake_runs/checkpoints/20261201-district-layout/G1Teleop.apk'
+        if not apk.exists():raise SystemExit('Нужен APK с выбором районов: sh handshake/build_quest_dashboard.sh')
     if apk.exists():
         from .quest_apk import validate_dashboard_apk
         validate_dashboard_apk(apk)

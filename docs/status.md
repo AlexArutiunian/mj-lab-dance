@@ -1,5 +1,14 @@
 # Project status
 
+2026-12-01 three-district layout: entertainment south, services center,
+industry north. Complete venue frames, house orientations, objects, NPC
+starts/routes, map and approaches moved together. Reserved sites explicitly
+marked planned. CPU geometry/no-overlap checks and all 15 planned routes pass,
+zero warnings in a short scene rollout without NPC policies. Map uses
+district->venue selection; gaze browsing never issues a navigation goal.
+New APK built, C++ gaze test passes. XR-on-head, walking all routes and
+full-world FPS remain NOT_RUN. See [layout](../handshake/DISTRICTS_LAYOUT_RU.md).
+
 2026-12-01 warehouse: added open Kenney Factory Kit CC0 warehouse north of
 the dance studio. Stationary 6 m belt, open receiving bins, four physical
 parcels, reserved G1 and small-arm work cells. No commercial sorter assets

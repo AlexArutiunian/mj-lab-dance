@@ -451,3 +451,29 @@ browser confirmation tests, also pass (25 total). Old tooltip selector
 updated to the explicit destination sidebar. Static renders inspected; no full
 Quest launch or city FPS claim. Repro: python -m handshake.check_warehouse
 --district; --render for OpenGL images. Public handoff: WAREHOUSE_RU.md.
+
+
+2026-12-01 three-district implementation authorized by owner (coordinates
+may change). Added single metric layout with entertainment8..78,
+services82..166, industry174..252. Complete fixed frames move existing
+venue geometry, doors, props, signs, source warehouse sites; actors/routes
+share actual coordinates. Four houses reoriented by external doorway IDs;
+recessed house0 doorway faces west with yaw0, not the erroneous max-bound
+normal. No costmap obstacle removed to force a route. All 15 approaches
+plan successfully from hub. Small scene keeps legacy layout/bounds.
+Explicit floor-only planned sites, no fake sports policies. No actor count
+increase. Hierarchical Leaflet UI exports4 region selectors and current
+venues,5..11 visible disjoint rectangles. Native selector IDs1000..1003
+route via G1VC14->G1MD localhost15564, never navigation view11. New APK
+checkpoint built and native gaze test passes; not installed/launched.
+CPU qualification: MuJoCo3.5.0, dt.004,num_envs1,seed0,500steps no warnings;
+frame transforms, nonoverlapping footprints and all15 routes verified.
+Map/physics/controls tests run in their existing appropriate environments.
+Static map and OpenGL district images inspected. Runtime Quest, full NPC
+skill cycles and new city FPS remain NOT_RUN. Docs/commands in
+handshake/DISTRICTS_LAYOUT_RU.md. Repro: python -m
+handshake.check_district_layout. Baseline wear pipeline untouched.
+
+Validation totals: core32 pass; autopilot11 pass/2 browser skips in fab-l,
+separate map/browser suite7 pass in instanthmr, native C++ gaze executable
+pass, APK assembleDebug successful. Library environments not modified.

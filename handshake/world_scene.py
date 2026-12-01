@@ -76,9 +76,11 @@ def compose_world(robot_xml,scene_path,second_house=False,district=False,crowd=F
     # as their front normal; -90 degrees makes this -X in our world.
     from .district_layout import original_house_offset
     entry_x=original_house_offset(scene_path)
+    from .district_layout import HOUSE_PLACEMENTS
     for index in range(2 if second_house and not district else 1):
+        house_yaw=HOUSE_PLACEMENTS[0][4] if district else -np.pi/2
         frame=spec.worldbody.add_frame(name=f'house_frame_{index}',
-            pos=[5.,entry_x+index*18,0.],quat=[np.sqrt(.5),0,0,-np.sqrt(.5)])
+            pos=([HOUSE_PLACEMENTS[0][2],HOUSE_PLACEMENTS[0][3],0.] if district else [5.,entry_x+index*18,0.]),quat=[np.cos(house_yaw/2),0,0,np.sin(house_yaw/2)])
         spec.attach(house.copy(),prefix=f'house{index}_',frame=frame)
     # Separate the invisible z=0 contact plane from an outdoor visual plane
     # below the house floors; coplanar planes otherwise cause z-fighting.

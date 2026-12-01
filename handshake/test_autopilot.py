@@ -98,14 +98,20 @@ def test_browser_confirms_semantic_goal_and_exports_actual_gaze_rectangles(tmp_p
             try:
                 page=browser.new_page(viewport=dict(width=900,height=1100));errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
                 page.goto(f'http://127.0.0.1:{server.server_port}/');page.wait_for_function('window.mapReady===true && apAvailable')
+                page.locator('.district-tabs [data-district="services"]').click()
+                assert page.evaluate('selectedGoal===null && pendingRequest===null')
+                receiver.settimeout(.05)
+                with pytest.raises(socket.timeout):receiver.recvfrom(100)
+                receiver.settimeout(3)
                 page.locator('[data-target-id="restaurant"]').click()
                 page.get_by_role('button',name='Идти сюда',exact=True).click()
-                packet,_=receiver.recvfrom(100);assert parse(packet,time.monotonic(),0)[1]==[-6.5,4]
+                packet,_=receiver.recvfrom(100);assert parse(packet,time.monotonic(),0)[1]==[8.5,91]
                 page.goto(f'http://127.0.0.1:{server.server_port}/?panel=1');page.wait_for_function('window.mapReady===true')
+                page.evaluate('g1SelectDistrictByIndex(2)')
                 rects=page.evaluate('g1MapTargets()')
-                assert len(rects)==page.evaluate('Object.keys(goalTargets).length')<=16
+                assert 4<len(rects)<=16
                 assert all(all(0<=v<=1 for v in t['rect']) for t in rects)
-                assert next(t for t in rects if t['caption']=='CAFE ENTRY')['goal']==[-6.5,4]
+                assert next(t for t in rects if t['caption']=='CAFE ENTRY')['goal']==[8.5,91]
                 assert len(map_target_packet(rects))==8+52*len(rects)
                 assert not errors
             finally:browser.close()

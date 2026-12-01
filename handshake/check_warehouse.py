@@ -53,11 +53,13 @@ def main():
         xml='<mujoco><worldbody><geom name="floor" type="plane" size="0 0 .1"/><body name="pelvis" pos="0 0 1"><freejoint/><geom type="sphere" size=".1" mass="1"/></body></worldbody></mujoco>'
         district,info=compose_world(xml,Path.home()/'.cache/g1-world/assets/scenes/procthor-10k-train/train_3_ceiling.xml',district=True,crowd=False)
         state=mujoco.MjData(district);mujoco.mj_forward(district,state);geom=np.array([-1],dtype=np.int32)
-        ray=mujoco.mj_ray(district,state,np.array([-6.5,119,1.]),np.array([-1.,0,0]),None,True,-1,geom)
+        from .district_layout import venue_approach
+        approach=list(venue_approach('warehouse'))
+        ray=mujoco.mj_ray(district,state,np.array([*approach,1.]),np.array([-1.,0,0]),None,True,-1,geom)
         assert ray>3,ray
         builder=SceneCostmap(district,state,resolution=.2)
         costmap=builder.build(builder.snapshot(state),0,.38)
-        route,details=plan_path(costmap,[0,0],[-6.5,119])
+        route,details=plan_path(costmap,[0,0],approach)
         assert route is not None and len(route)>1,details
         navigation=targets(build_features());assert len(navigation)<=16
         result['district']=dict(entrance_ray_distance_m=ray,navigation_targets=len(navigation),planned_route=[list(p) for p in route],route_info=details,policies_loaded=False)

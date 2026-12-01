@@ -5,7 +5,8 @@
 #include <cstring>
 #include "gaze_dwell.h"
 
-// Local Leaflet tooltip rectangles, exported from the exact rendered viewport.
+// Exact district-tab and destination rectangles from the Leaflet viewport.
+inline int G1MapDistrictIndex(uint32_t id){return id>=1000 && id<=1003 ? int(id-1000) : -1;}
 struct G1MapTarget {
     uint32_t id;
     float left,top,right,bottom,goalX,goalY;

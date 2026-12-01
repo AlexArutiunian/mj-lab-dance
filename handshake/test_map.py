@@ -1,4 +1,5 @@
 import json
+import numpy as np
 import time
 import threading
 from pathlib import Path
@@ -13,7 +14,7 @@ def test_floor_polygon_uses_the_same_rotation_and_entrance_offset_as_physics(tmp
     (tmp_path/'train_3_ceiling.xml').write_text('<mujoco><worldbody><body name="entry" pos="2 0 1"/></worldbody></mujoco>')
     features=build_features(tmp_path,district=False)['features']
     rooms=[f for f in features if f['properties']['kind']=='room']
-    assert rooms[0]['geometry']['coordinates'][0]==[[5,2],[5,-2],[11,-2],[11,2],[5,2]]
+    np.testing.assert_allclose(rooms[0]['geometry']['coordinates'][0],[[5,2],[5,-2],[11,-2],[11,2],[5,2]],atol=1e-12)
     assert rooms[1]['geometry']['coordinates'][0][0]==[5,20]
     doors=[f for f in features if f['properties']['kind']=='door']
     assert doors[0]['geometry']['coordinates']==[5,0]
@@ -51,14 +52,21 @@ def test_leaflet_browser_map_layers_location_buttons_and_heading(tmp_path):
                 assert page.evaluate("neighbours.wheels.getTooltip().getContent()")=='Go2W · колёсный курьер'
                 assert '90deg' in page.locator('.robot-arrow').get_attribute('style')
                 page.get_by_role('button',name='Кафе и бар',exact=True).click()
-                page.wait_for_function('Math.abs(g1Map.getCenter().lat-4)<.01 && Math.abs(g1Map.getCenter().lng+14)<.01')
+                page.wait_for_function('Math.abs(g1Map.getCenter().lat-91)<.01 && Math.abs(g1Map.getCenter().lng-16)<.01')
                 assert int(page.evaluate("getComputedStyle(map.getPane('basemap')).zIndex"))<int(page.evaluate("getComputedStyle(map.getPane('overlayPane')).zIndex"))
                 page.goto(f'http://127.0.0.1:{server.server_port}/?panel=1');page.wait_for_function('window.mapReady===true')
                 assert not page.locator('nav').is_visible()
-                entries=page.evaluate('g1MapTargets()')
-                assert len(entries)==page.evaluate('Object.keys(goalTargets).length')<=16
-                rects=sorted([row['rect'] for row in entries],key=lambda r:r[1])
-                assert all(a[3]<=b[1] for a,b in zip(rects,rects[1:]))
+                exported=set()
+                for index in (0,1,2,3):
+                    page.evaluate('i=>g1SelectDistrictByIndex(i)',index)
+                    entries=page.evaluate('g1MapTargets()')
+                    assert 4<len(entries)<=16
+                    assert len({row['index'] for row in entries})==len(entries)
+                    exported.update(row['index'] for row in entries if row['index']<1000)
+                    rects=sorted([row['rect'] for row in entries],key=lambda r:(r[1],r[0]))
+                    for i,a in enumerate(rects):
+                        for b in rects[i+1:]:assert a[2]<=b[0] or b[2]<=a[0] or a[3]<=b[1] or b[3]<=a[1]
+                assert len(exported)==page.evaluate('Object.keys(goalTargets).length')
                 assert page.locator('[data-target-id="warehouse"]').is_visible()
                 assert page.locator('.leaflet-tooltip.place').count()==0
                 assert not errors

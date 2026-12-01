@@ -220,7 +220,7 @@ index 3a07a6c..5e21594 100755
 +}
 +tasks.named('preBuild').configure { dependsOn 'prepareG1FontResources' }
 diff --git a/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp b/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp
-index fd51a2d..28e901c 100755
+index fd51a2d..e0b5b46 100755
 --- a/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp
 +++ b/Samples/XrSamples/XrBodyFaceEyeSocial/Src/main.cpp
 @@ -28,6 +28,14 @@ Authors     :   John Kearney
@@ -484,7 +484,7 @@ index fd51a2d..28e901c 100755
          beamRenderer_.Update(in, ui_.HitTestDevices());
      }
  
-@@ -485,41 +632,319 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -485,41 +632,326 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
              controllerRenderR_.Render(out.Surfaces);
          }
  
@@ -622,9 +622,7 @@ index fd51a2d..28e901c 100755
 +            g1ResumeCountdown_=.9f;g1PauseButton_->SetText("STARTING...");
 +        }
 +    }
- 
--            for (auto& gr : bodySkeletonRenderers) {
--                gr.Render(out.Surfaces);
++
 +    void UpdateGazeMenu(const OVRFW::ovrApplFrameIn& in,float dt) {
 +        if(g1ResetRequested_>=0){
 +            const int kind=g1ResetRequested_;g1ResetRequested_=-1;g1MapGaze_.ClearSelection();
@@ -649,16 +647,16 @@ index fd51a2d..28e901c 100755
 +            if(g1Paused_){
 +                char label[128];std::snprintf(label,sizeof(label),"LOOK: %s  %d%%",text.c_str(),int(100*g1Dwell_.Progress(threshold)));
 +                g1MenuStatus_->SetText(label);
-             }
++            }
 +            if(activate)ui_.ActivateButton(target);
 +        }else{
 +            g1Dwell_.Reset();
 +            if(g1Paused_)g1MenuStatus_->SetText("PAUSED - LOOK TO SELECT | A: RESUME");
-         }
++        }
 +    }
  
--        /// Render eyes
--        axisRenderer_.Render(OVR::Matrix4f(), in, out);
+-            for (auto& gr : bodySkeletonRenderers) {
+-                gr.Render(out.Surfaces);
 +    void UpdateMapGaze(const OVRFW::ovrApplFrameIn& in,float dt) {
 +        if(g1MapSocket_>=0){
 +            unsigned char packet[1200];
@@ -666,8 +664,8 @@ index fd51a2d..28e901c 100755
 +                auto size=recv(g1MapSocket_,packet,sizeof(packet),MSG_DONTWAIT);
 +                if(size<0)break;
 +                g1MapGaze_.Receive(packet,size,in.PredictedDisplayTime);
-+            }
-+        }
+             }
+         }
 +        auto inverse=g1MapRotation_.Inverted();
 +        auto origin=inverse.Rotate(in.HeadPose.Translation-g1MapPosition_);
 +        auto direction=inverse.Rotate(in.HeadPose.Rotation.Rotate({0,0,-1}));
@@ -677,8 +675,15 @@ index fd51a2d..28e901c 100755
 +        const bool selected=g1MapGaze_.Step({origin.x,origin.y,origin.z},{direction.x,direction.y,direction.z},in.PredictedDisplayTime,dt,g1Paused_&&!menuHit);
 +        const auto* target=g1MapGaze_.Hovered();
 +        if(selected&&target){
-+            g1VideoPanel_.Control(11,target->goalX,target->goalY,0);
-+            ALOG("G1Map goal %s x=%f y=%f",target->caption,target->goalX,target->goalY);
++            const auto district=G1MapDistrictIndex(target->id);
++            if(district>=0){
++                // Map browsing changes only the host map filter, never the goal.
++                g1VideoPanel_.Control(14,float(district),0,0);
++                g1MapGaze_.ClearSelection();
++            }else{
++                g1VideoPanel_.Control(11,target->goalX,target->goalY,0);
++                ALOG("G1Map goal %s x=%f y=%f",target->caption,target->goalX,target->goalY);
++            }
 +        }
 +        if(g1MapHint_){
 +            const auto* confirmed=g1MapGaze_.Selected();
@@ -687,19 +692,19 @@ index fd51a2d..28e901c 100755
 +                if(confirmed)std::snprintf(text,sizeof(text),"TARGET: %s | %s",confirmed->caption,g1Paused_?"RESUME / A TO GO":"PAUSE TO CHANGE");
 +                else std::snprintf(text,sizeof(text),"LOOK: %s %d%%",target->caption,int(100*g1MapGaze_.Progress()));
 +                g1MapHint_->SetText(text);
-+            }else g1MapHint_->SetText(g1Paused_?"LOOK AT A MAP LABEL FOR 1.2s":"PAUSE TO SELECT ON MAP");
++            }else g1MapHint_->SetText(g1Paused_?"LOOK: DISTRICT > PLACE (1.2s)":"PAUSE TO SELECT ON MAP");
 +        }
 +    }
  
--        for (auto& gr : eyeRenderers) {
--            gr.Render(out.Surfaces);
+-        /// Render eyes
+-        axisRenderer_.Render(OVR::Matrix4f(), in, out);
 +    void InitG1BodyUdp() {
 +#if defined(__ANDROID__)
 +        g1BodySocket_ = socket(AF_INET, SOCK_DGRAM, 0);
 +        if (g1BodySocket_ < 0) {
 +            ALOG("G1Body UDP socket creation failed");
 +            return;
-         }
++        }
 +        int enabled = 1;
 +        setsockopt(g1BodySocket_, SOL_SOCKET, SO_BROADCAST, &enabled, sizeof(enabled));
 +        std::memset(&g1BodyAddr_, 0, sizeof(g1BodyAddr_));
@@ -710,15 +715,23 @@ index fd51a2d..28e901c 100755
 +#endif
 +    }
  
--        /// Render beams
--        beamRenderer_.Render(in, out);
+-        for (auto& gr : eyeRenderers) {
+-            gr.Render(out.Surfaces);
 +    void ShutdownG1BodyUdp() {
 +#if defined(__ANDROID__)
 +        if (g1BodySocket_ >= 0) {
 +            close(g1BodySocket_);
 +            g1BodySocket_ = -1;
-+        }
+         }
 +#endif
++    }
+ 
+-        /// Render beams
+-        beamRenderer_.Render(in, out);
++    static bool G1PoseValid(XrSpaceLocationFlags flags) {
++        constexpr XrSpaceLocationFlags required =
++            XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_POSITION_VALID_BIT;
++        return (flags & required) == required;
      }
  
 -    void CreateSampleDescriptionPanel() {
@@ -736,12 +749,6 @@ index fd51a2d..28e901c 100755
 -        // Tilt the description billboard 45 degrees towards the user
 -        descriptionLabel->SetLocalRotation(
 -            OVR::Quat<float>::FromRotationVector({0, OVR::DegreeToRad(-45.0f), 0}));
-+    static bool G1PoseValid(XrSpaceLocationFlags flags) {
-+        constexpr XrSpaceLocationFlags required =
-+            XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_POSITION_VALID_BIT;
-+        return (flags & required) == required;
-+    }
-+
 +    void SendG1BodyPacket(XrTime time) {
 +#if defined(__ANDROID__)
 +        if (g1BodySocket_ < 0 || bodyTracker_ == XR_NULL_HANDLE || xrLocateBodyJointsFB_ == nullptr) {
@@ -830,7 +837,7 @@ index fd51a2d..28e901c 100755
      }
  
     public:
-@@ -531,6 +956,43 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
+@@ -531,6 +963,43 @@ class XrBodyFaceEyeSocialApp : public OVRFW::XrApp {
  
      /// Body - tracker handle
      XrBodyTrackerFB bodyTracker_ = XR_NULL_HANDLE;

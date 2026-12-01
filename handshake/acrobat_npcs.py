@@ -13,8 +13,8 @@ from .npc_policies import CpuPolicy
 
 
 def lanes():
-    rows=[('go2_stunt',(-6.1,-8.5)),('go2_stunt_2',(-3.8,-8.5)),
-          ('go2_stunt_3',(-6.1,-16.5)),('go2_stunt_4',(-3.8,-16.5))]
+    from .district_layout import ACROBAT_LANES
+    rows=list(ACROBAT_LANES)
     return rows[:1] if os.environ.get('G1_NPC_POPULATION','full')=='compact' else rows
 
 

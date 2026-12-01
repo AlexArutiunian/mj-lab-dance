@@ -26,3 +26,20 @@ ROUTES={
     'walker_amber':((.9,24.),(.9,14.)),
     'runner_green':((0.,45.),(0.,57.)),
 }
+
+
+# Venue actors move with their authored building frame; patrols use the shared
+# street routes rather than legacy coordinates.
+from dataclasses import replace
+from math import atan2
+from .district_layout import transform_point,PLACEMENTS,NPC_ROUTES
+_updated=[]
+for _r in RESIDENTS:
+    if _r.role in ('walk','run'):
+        _route=NPC_ROUTES[_r.name];_d=(_route[1][0]-_route[0][0],_route[1][1]-_route[0][1])
+        _updated.append(replace(_r,xy=_route[0],yaw=atan2(_d[1],_d[0])))
+    else:
+        _key='restaurant' if _r.role=='idle' else 'dance_studio' if _r.role=='dance' else 'gym'
+        _updated.append(replace(_r,xy=transform_point(_key,_r.xy),yaw=_r.yaw+PLACEMENTS[_key][1]))
+RESIDENTS=tuple(_updated)
+ROUTES={r.name:NPC_ROUTES[r.name] for r in RESIDENTS if r.role in ('walk','run')}

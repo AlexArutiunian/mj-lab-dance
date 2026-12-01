@@ -60,8 +60,9 @@ def test_map_contains_enterable_gym_and_studio_targets():
     from .navigation_targets import targets
     if not (Path.home()/'.cache/g1-world/assets/scenes/procthor-10k-train/train_3.json').exists():pytest.skip('Scene assets unavailable')
     goals={r['id']:r['goal'] for r in targets(build_features())}
-    assert goals['gym']==[-6.5,-12] and goals['dance_studio']==[-6.5,94]
-    assert goals['robot_walk']==[0,71] and goals['h2_exhibit']==[-6.5,48]
+    from .district_layout import venue_approach
+    assert goals['gym']==list(venue_approach('gym')) and goals['dance_studio']==list(venue_approach('dance_studio'))
+    assert goals['robot_walk']==[0,181] and goals['h2_exhibit']==list(venue_approach('workshop'))
 
 
 def test_attached_walkers_never_bring_another_floor():
