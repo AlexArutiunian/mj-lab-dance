@@ -1,5 +1,14 @@
 # Project status
 
+2026-12-01 Microduck optional NPC group: two physical robots, original
+Space legs model, CPU walk/sitstand ONNX, pinned revision and SHA256.
+3x60s at dt.004 and 3x60s at dt.005 pass without falls/warnings; walker
+8.97..9.01m/min and three kneeling-squat/stand cycles per run. Trunk does
+not contact floor: not a seated passenger skill. Shared-world all-NPC CPU
+smoke3s passes finite/no warnings/hero and duck upright, but p50/p95
+67/334ms does not satisfy realtime budget; no CUDA/Quest performance gate
+claim. G1_MICRODUCK=0 by default. See [Microduck](../handshake/MICRODUCK_RU.md).
+
 2026-12-01 visual fixes prepared without restarting live session. Third-person
 camera now covers district group1 walls as well as house proxies, probes
 frame edges, ignores the hero subtree and decorative group2 signs, and

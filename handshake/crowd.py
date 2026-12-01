@@ -91,8 +91,11 @@ class Crowd:
         from .extra_npcs import enabled,ExtraCrowd
         self.extra=ExtraCrowd(self.model,self.data) if enabled() else None
         if self.extra:self.extra.hero=hero
+        from .microduck_npc import enabled,MicroduckCrowd
+        self.microduck=MicroduckCrowd(self.model,self.data) if enabled() else None
         self.reset()
     def reset(self):
+        if getattr(self,"microduck",None) is not None:self.microduck.reset()
         if getattr(self,"extra",None) is not None:self.extra.reset()
         for row in self.walkers:
             c=row['controller'];r=row['resident'];q=np.r_[*r.xy,.78,np.cos(r.yaw/2),0,0,np.sin(r.yaw/2),c.default]
@@ -111,6 +114,7 @@ class Crowd:
     def prepare(self,t):
         tick=time.perf_counter();self.animate(t);self.boxing.prepare(t)
         if self.extra is not None:self.extra.prepare(t)
+        if self.microduck is not None:self.microduck.prepare(t)
         positions=[self.data.qpos[:2]]+[self.data.qpos[row['controller'].root_q:row['controller'].root_q+2] for row in self.walkers]
         if self.extra is not None:positions += [self.data.qpos[row['controller'].root_q:row['controller'].root_q+2] for row in self.extra.rows]
         for index,row in enumerate(self.walkers):
@@ -136,11 +140,12 @@ class Crowd:
     def apply(self):
         self.boxing.apply()
         if self.extra is not None:self.extra.apply()
+        if self.microduck is not None:self.microduck.apply()
         for row in self.walkers:
             c=row['controller']
             self.data.ctrl[c.body_a]=np.clip((row['target']-self.data.qpos[c.body_q])*c.kp-self.data.qvel[c.body_v]*c.kd,-c.effort,c.effort)
     def status(self):
-        return dict(extra_residents=self.extra.status() if self.extra else [],physical_boxers=len(self.boxing.rows),boxing_contact_steps=self.boxing.contact_steps,boxing_contact_duration_s=self.boxing.contact_steps*self.model.opt.timestep,boxing_peak_contact_n=self.boxing.peak_contact_n,boxers=[dict(name=r["resident"].name,fallen=r["fallen"],root_z=float(self.data.qpos[r["root_q"]+2])) for r in self.boxing.rows],physical_neighbours=len(self.walkers),motion_performers=len(self.performers),
+        return dict(extra_residents=(self.extra.status() if self.extra else [])+(self.microduck.status() if self.microduck else []),physical_boxers=len(self.boxing.rows),boxing_contact_steps=self.boxing.contact_steps,boxing_contact_duration_s=self.boxing.contact_steps*self.model.opt.timestep,boxing_peak_contact_n=self.boxing.peak_contact_n,boxers=[dict(name=r["resident"].name,fallen=r["fallen"],root_z=float(self.data.qpos[r["root_q"]+2])) for r in self.boxing.rows],physical_neighbours=len(self.walkers),motion_performers=len(self.performers),
                     update_median_ms=float(np.median(self.timings)) if self.timings else None,
                     residents=[dict(name=row['resident'].name,role=row['resident'].role,fallen=row['fallen'],travel_m=row['distance'],completed_legs=row['legs'],xy=self.data.qpos[row['controller'].root_q:row['controller'].root_q+2].tolist()) for row in self.walkers])
     def close(self):

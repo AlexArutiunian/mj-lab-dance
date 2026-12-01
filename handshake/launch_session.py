@@ -69,10 +69,13 @@ def main():
             paths += [str(NPC_POLICIES/kind/file) for kind in kinds for file in ('policy.pt','config.yaml')]
             paths += [str(NPC_POLICIES/'h1/robot.xml'),str(NPC_POLICIES/'lite3/robot.xml'),str(NPC_POLICIES/'go2_backflip/policy.onnx'),str(NPC_POLICIES/'go2_backflip/source.xml')]
             paths += [str(NPC_POLICIES/kind/'base.yaml') for kind in kinds if kind!='h1']
+    if os.environ.get('G1_WORLD','district')=='district' and os.environ.get('G1_CROWD','1')=='1' and os.environ.get('G1_MICRODUCK','0')=='1':
+        from .prepare_microduck import ROOT as DUCK_ROOT,EXPECTED
+        paths += [str(DUCK_ROOT/name) for name in EXPECTED]
     paths.append(str(calibration))
     missing = [p for p in paths if not Path(p).exists()]
     if missing:
-        raise SystemExit('Не найдены зависимости. Ассеты: bash handshake/prepare_district.sh; политики NPC: python3 -m handshake.prepare_npc_policies\n' + '\n'.join(missing))
+        raise SystemExit('Не найдены зависимости. Ассеты: bash handshake/prepare_district.sh; политики NPC: python3 -m handshake.prepare_npc_policies; Microduck: python3 -m handshake.prepare_microduck\n' + '\n'.join(missing))
     dependency=subprocess.run([paths[0],'-c','import pathfinding'],capture_output=True,text=True)
     if dependency.returncode:
         raise SystemExit('Нужна зависимость автопилота: /home/al/.venvs/fab-l/bin/python -m pip install -r handshake/requirements-autopilot.txt')

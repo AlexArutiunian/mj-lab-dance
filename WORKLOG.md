@@ -518,3 +518,19 @@ bold Russian lettering, emissive contrast. Front/back images inspected,
 upright and nonmirrored. CPU check_district_layout:15 paths,500 steps,0
 warnings,7916geoms. No live process/Quest restarted. Core scene/crowd/assets
 suite15 tests pass. Physical policy parameters unchanged.
+
+2026-12-01 added optional Microduck group without restarting live session.
+Pinned Pollen official Space efedf47f4d4ae52d17ad2e108a5b8795d41537a3,
+45 files6.8MB, model/weights/meshes hashes, separate Apache/CC-BY-NC-SA
+source licensing. Two NPCs share common mjData and physical step; names
+resolve joint/actuator/sensor IDs. CPU ONNX61->14, XML PD retained, no BAM
+equivalence claim. Walker .15 command stood still; official .25 traverses
+8.97..9.01m/min. Six60s runs (3seeds x dt.004/.005) no falls/warnings,
+three squat/stand cycles/run. Actual leg/knee contact, no trunk support;
+changed qualification to explicit kneeling squat, not fabricated sitting.
+Shared-world3s allNPC CPU smoke no hero/duck falls or warnings. CPU-only
+world p50/p95 67/334ms fails20ms; optional default0 until CUDA/Quest gate.
+Isolated paired tick p95 1.19..1.95ms. Test suite21 pass, includes three
+new mapping/no-state-write/reset-preservation checks; preflight with
+G1_MICRODUCK=1 --camera off --check passes. Images inspected separately.
+Main G1 teleoperation and current session unchanged.

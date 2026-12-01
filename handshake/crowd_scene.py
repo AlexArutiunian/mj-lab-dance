@@ -55,4 +55,9 @@ def add_residents(spec,residents=RESIDENTS):
         frame=spec.worldbody.add_frame(name='npc_'+resident.name+'_frame',pos=[*resident.xy,0],
                                       quat=[np.cos(resident.yaw/2),0,0,np.sin(resident.yaw/2)])
         spec.attach(child,prefix='npc_'+resident.name+'_',frame=frame)
-    return [dict(name=r.name,role=r.role,xy=r.xy,physical=r.role in ('walk','run','spar')) for r in residents]
+    metadata=[dict(name=r.name,role=r.role,xy=r.xy,physical=r.role in ('walk','run','spar')) for r in residents]
+    from .microduck_npc import enabled
+    if enabled():
+        from .microduck_npc import attach
+        metadata+=attach(spec)
+    return metadata
