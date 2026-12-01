@@ -24,7 +24,7 @@ def test_scene_attachment_preserves_robot_indices_and_has_independent_dynamics(t
     assert info['houses']==2
     assert np.count_nonzero((after.geom_type==mujoco.mjtGeom.mjGEOM_PLANE)&((after.geom_contype|after.geom_conaffinity)!=0))==1
     data=mujoco.MjData(after);mujoco.mj_forward(after,data)
-    np.testing.assert_allclose(data.xpos[after.body('house0_door').id],[6,0,1])
+    np.testing.assert_allclose(data.xpos[after.body('house0_door').id],[6,0,1],atol=1e-12)
     np.testing.assert_allclose(data.xpos[after.body('house1_door').id],[6,18,1])
     scene=mujoco.MjvScene(after,maxgeom=100)
     pos=fpv_camera(scene,after,data)

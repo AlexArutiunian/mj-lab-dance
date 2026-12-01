@@ -477,3 +477,12 @@ handshake.check_district_layout. Baseline wear pipeline untouched.
 Validation totals: core32 pass; autopilot11 pass/2 browser skips in fab-l,
 separate map/browser suite7 pass in instanthmr, native C++ gaze executable
 pass, APK assembleDebug successful. Library environments not modified.
+
+2026-12-01 careful follow-up verification at owner request. Remote branch
+unchanged at start. Fixed only a zero absolute tolerance in the small-house
+attachment test: quaternion rotation residual 2.22e-16 m, allowed 1e-12 m.
+No runtime geometry or controller changed. CPU fab-l suite41 pass/2 browser
+skips; instanthmr map/browser7 pass; C++ gaze test pass; sh run.sh --check
+passes. Repeated check_district_layout: all15 paths reachable,500 physical
+steps,0 warnings,ngeom7897,seed0,MuJoCo3.5.0,dt.004,1 world,no NPC policies.
+GPU/Quest/live session not started.
