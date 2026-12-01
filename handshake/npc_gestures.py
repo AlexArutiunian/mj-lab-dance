@@ -71,5 +71,23 @@ class LocalGestureReference:
 
     def at_many(self, times):
         import numpy as np
-        frames = [self.at(float(t)) for t in times]
-        return np.array([q for q, _ in frames]), np.array([v for _, v in frames])
+        times = np.asarray(times, float)
+        if hasattr(self.base, 'at_many'):
+            q, v = self.base.at_many(times)
+            q, v = q.copy(), v.copy()
+        else:
+            frames = [self.base.at(float(t)) for t in times]
+            q = np.array([a for a, _ in frames]).reshape(len(times), -1) if len(times) else np.empty((0,36))
+            v = np.array([b for _, b in frames]).reshape(len(times), -1) if len(times) else np.empty((0,29))
+        u = np.clip((times-self.start)/self.duration, 0., 1.)
+        level = self.initial+(self.target-self.initial)*u*u*(3-2*u)
+        rate = (self.target-self.initial)*6*u*(1-u)/self.duration
+        for number, (index, gain, limits) in enumerate(self.joints):
+            phase = 2*np.pi*.7*times+number*.6
+            wave_value = .5+.5*np.sin(phase)
+            value = q[:,7+index]+gain*level*wave_value
+            derivative = gain*(rate*wave_value+level*.5*2*np.pi*.7*np.cos(phase))
+            valid = (limits[0] <= value) & (value <= limits[1])
+            q[valid,7+index] = value[valid]
+            v[valid,index] += derivative[valid]
+        return q, v

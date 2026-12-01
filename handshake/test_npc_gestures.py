@@ -42,3 +42,30 @@ def test_pcm_envelope_duration_without_persistent_recording():
     assert result['duration'] == 1.
     assert len(result['envelope']) == 10
     assert all(0 <= x <= 1 for x in result['envelope'])
+
+
+def test_batch_matches_scalar_across_ramps_limits_and_plan_switch():
+    from .sonic_navigation import Navigation, Plan
+    from unittest.mock import MagicMock
+    base=Navigation(MagicMock(),asynchronous=False)
+    q=np.r_[0,0,.78,1,0,0,0,np.zeros(29)]
+    base.hold=q.copy()
+    poses=np.repeat(q[None],15,axis=0);poses[:,7:]=np.arange(15)[:,None]*.01
+    base.active=Plan(0.,poses);base.pending=Plan(.25,poses)
+    names=[f'joint{i}' for i in range(29)]
+    names[:4]=['left_shoulder_pitch_joint','right_shoulder_pitch_joint','left_elbow_joint','right_elbow_joint']
+    ref=LocalGestureReference(base,names,[(-.02,.08)]*29)
+    times=np.r_[-.2,0.,.249,.25,.251,np.linspace(.3,1.3,25)]
+    try:
+        for speaking,t in [(False,0.),(True,.1),(False,.45),(True,.7)]:
+            ref.set_state(speaking,t)
+            expected=[ref.at(float(x)) for x in times]
+            a,b=ref.at_many(times)
+            np.testing.assert_allclose(a,np.array([x for x,_ in expected]),atol=1e-14)
+            np.testing.assert_allclose(b,np.array([x for _,x in expected]),atol=1e-14)
+        original=base.at_many;base.at_many=MagicMock(wraps=original)
+        ref.at_many(times)
+        base.at_many.assert_called_once()
+        a,b=ref.at_many([])
+        assert a.shape==(0,36) and b.shape==(0,29)
+    finally:base.close()

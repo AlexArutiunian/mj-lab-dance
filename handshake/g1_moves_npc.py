@@ -109,6 +109,7 @@ class Controller:
         origin=self.p.pos[0,root_idx].copy();origin[2]=0
         self.offset=np.r_[*xy,0]-self.rotation.apply(origin)
         self.failed=False;self.fallen=False;self.low_time=0.;self.reason='';self.cycles=0;self.frame=0;self.start=0.
+        self.reference_frame=None;self.reference_value=None
         self.stage_half=2.5
         qualification=json.loads(Path(__file__).with_name('g1_moves_qualification.json').read_text())
         self.loop=qualification['clips'][clip]['loop_ok']
@@ -122,8 +123,12 @@ class Controller:
         self.last[:]=0;self.failed=False;self.fallen=False;self.low_time=0.;self.reason='';self.cycles=0;self.frame=0;self.start=float(d.time)
         self.target[:]=p.default;self.apply()
     def reference(self,frame):
-        p=self.p
-        return self.rotation.apply(p.pos[frame])+self.offset,(self.rotation*Rotation.from_quat(p.quat[frame][:,[1,2,3,0]])).as_quat()[:,[3,0,1,2]]
+        if frame!=self.reference_frame:
+            p=self.p
+            self.reference_value=(self.rotation.apply(p.pos[frame])+self.offset,
+                                  (self.rotation*Rotation.from_quat(p.quat[frame][:,[1,2,3,0]])).as_quat()[:,[3,0,1,2]])
+            self.reference_frame=frame
+        return self.reference_value
     def observation(self,frame):
         p=self.p;d=self.d;pos,quat=self.reference(frame)
         actual=Rotation.from_quat(d.xquat[self.anchor,[1,2,3,0]])

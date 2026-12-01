@@ -81,3 +81,20 @@ def test_gallery_http_requires_explicit_reset(world):
         with pytest.raises(urllib.error.HTTPError):urllib.request.urlopen(request)
         assert crowd.menu_status()['state']=='idle'
     finally:s.close()
+
+
+def test_reference_cache_matches_original_transform_and_invalidates():
+    from types import SimpleNamespace
+    from scipy.spatial.transform import Rotation
+    from .g1_moves_npc import Controller
+    rng=np.random.default_rng(42);c=Controller.__new__(Controller)
+    c.p=SimpleNamespace(pos=rng.normal(size=(3,5,3)),quat=Rotation.random(15,random_state=rng).as_quat().reshape(3,5,4)[:,:,[3,0,1,2]])
+    c.rotation=Rotation.from_euler('z',.7);c.offset=np.array([5,-2,0]);c.reference_frame=None;c.reference_value=None
+    previous=None
+    for frame in [0,0,1,2,0]:
+        expected=(c.rotation.apply(c.p.pos[frame])+c.offset,
+                  (c.rotation*Rotation.from_quat(c.p.quat[frame][:,[1,2,3,0]])).as_quat()[:,[3,0,1,2]])
+        a,b=c.reference(frame)
+        np.testing.assert_array_equal(a,expected[0]);np.testing.assert_array_equal(b,expected[1])
+        if previous==frame:assert c.reference(frame)[0] is a
+        previous=frame
