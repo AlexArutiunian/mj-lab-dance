@@ -93,3 +93,14 @@ def test_running_command_brakes_within_three_seconds_after_release():
         t=i*.02;n.set_command([0,0,0],t);n.tick(pose(),t,t,.02)
     assert abs(n.velocity[0])<1e-6
     n.close()
+
+
+def test_planner_gait_ranges_do_not_request_run_below_training_speed():
+    from .sonic_navigation import locomotion_mode
+    assert locomotion_mode(0.,True)==0
+    assert locomotion_mode(.7,True)==1
+    assert locomotion_mode(.8,True)==2
+    for speed in [.9,1.2,1.8,2.4,2.4999]:assert locomotion_mode(speed,True)==2
+    assert locomotion_mode(2.5,True)==3
+    assert locomotion_mode(2.8,True)==3
+    assert locomotion_mode(2.4,False)==2

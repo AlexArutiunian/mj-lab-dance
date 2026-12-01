@@ -43,7 +43,7 @@ def main():
             results.append(result);print(json.dumps(result),flush=True)
         finally:n.close()
     output=dict(mujoco=mujoco.__version__,num_envs=1,scene='one G1 + floor, no NPC/video/network',
-                device='cuda',physics_dt=.004,control_dt=.02,random_seed=11,
+                device='cuda',physics_dt=.004,control_dt=.02,random_seed=p.seed,
                 planner_sha256=hashlib.sha256(PLANNER.read_bytes()).hexdigest(),cases=results)
     out=Path('handshake_runs/simple_rate');out.mkdir(parents=True,exist_ok=True)
     (out/'metrics.json').write_text(json.dumps(output,indent=2)+'\n')

@@ -10,7 +10,8 @@ from .prepare_husky import verify,ROOT
 from .check_husky_circle import circle_command,yaw
 
 PREFIX='npc_husky_'
-CENTER=np.array([16.,68.])
+from .district_layout import RESERVES
+CENTER=np.array(RESERVES['skate_ice']['center'],float)
 RADIUS=10.5
 LOOKAHEAD=10.
 
@@ -33,6 +34,7 @@ def attach(spec):
     for geom in child.geoms:
         if geom.group==3:geom.group=0
         elif geom.group==2:geom.group=1
+        elif geom.name.startswith('skateboard/') and geom.group==0:geom.group=1
     spec.attach(child,prefix=PREFIX,frame=spec.worldbody.add_frame(name='husky_frame'))
     return [dict(name='husky_skater',robot='husky',role='skate',physical=True,xy=CENTER.tolist(),policy_device='cpu')]
 

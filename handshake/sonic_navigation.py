@@ -53,7 +53,9 @@ def _cuda_planner(path):
 
 
 class NeuralPlanner:
-    def __init__(self,path=PLANNER,device=None):
+    def __init__(self,path=PLANNER,device=None,seed=None):
+        self.seed=int(os.environ.get('G1_PLANNER_SEED','1234') if seed is None else seed)
+        if not 0<=self.seed<2**31:raise ValueError('Planner seed must fit nonnegative int32')
         self.device=device or os.environ.get('G1_PLANNER_DEVICE','cpu')
         self.run_lock=None
         if self.device=='cuda':
@@ -71,7 +73,7 @@ class NeuralPlanner:
             target_vel=np.array([max(speed,.01)],np.float32),mode=np.array([mode],np.int64),
             movement_direction=np.asarray(movement,np.float32)[None],
             facing_direction=np.array([[np.cos(heading),np.sin(heading),0]],np.float32),
-            random_seed=np.array([11],np.int64),has_specific_target=np.zeros((1,1),np.int64),
+            random_seed=np.array([getattr(self,'seed',1234)],np.int64),has_specific_target=np.zeros((1,1),np.int64),
             specific_target_positions=np.zeros((1,4,3),np.float32),specific_target_headings=np.zeros((1,4),np.float32),
             allowed_pred_num_tokens=np.array([[1]*6+[0]*5],np.int64),height=np.array([-1],np.float32))
         tick=time.perf_counter()
@@ -117,6 +119,13 @@ class PoseTransition:
         q[7:]=(1-a)*self.current[7:]+a*q[7:]
         q[3:7]=Slerp([0,1],Rotation.from_quat(np.array([self.current[[4,5,6,3]],q[[4,5,6,3]]])))(a).as_quat()[[3,0,1,2]]
         return q,v
+
+
+def locomotion_mode(speed,run_requested=False):
+    """Published SONIC planner ranges: slow .1-.8, walk .8-2.5, run 2.5+."""
+    if speed<.04:return 0
+    if run_requested and speed>=2.5:return 3
+    return 1 if speed<.8 else 2
 
 
 class Navigation:
@@ -185,7 +194,7 @@ class Navigation:
             move=np.array([c*self.velocity[0]-s*self.velocity[1],s*self.velocity[0]+c*self.velocity[1],0])
             if speed>.001:move/=speed
             else:move[:]=0
-            mode=0 if speed<.04 else (3 if self.mode==2 and speed>.9 else 1 if speed<.5 else 2)
+            mode=locomotion_mode(speed,run_requested=self.mode==2)
             self.request_start=start;self.last_request=sim_time
             args=(context,speed,move,self.heading,mode)
             if self.asynchronous:self.future=self.pool.submit(self.planner.generate,*args)

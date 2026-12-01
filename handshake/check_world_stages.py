@@ -88,7 +88,7 @@ def main():
     if not selected:raise ValueError('No stages selected')
     revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
     (out/'manifest.json').write_text(json.dumps(dict(stages=selected,window=args.window,warmup=args.warmup,host=args.host,
-        physics_dt=.004,control_dt=.02,device='cuda',planner_random_seed=11,
+        physics_dt=.004,control_dt=.02,device='cuda',planner_random_seed=int(os.environ.get('G1_PLANNER_SEED','1234')),
         quest_streams=2,stream_resolution=[1280,720],stream_fps=25,jpeg_quality=78,
         desktop_clients='synthetic leases, independent server-rendered FPV; no browser decoding',
         npc_chat=False,pose_capture=False,zone_activity=args.zones,git_revision=revision),indent=2))

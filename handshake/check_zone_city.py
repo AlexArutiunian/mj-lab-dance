@@ -32,7 +32,7 @@ def main():
     row=dict(sim_time=h.data.time,phase=phase,activity=a.status(),awake_dofs=int(h.data.nv_awake),hero_fallen=h.fallen)
     samples.append(row);print(json.dumps(row),flush=True)
   status=h.crowd.status();actors=status['extra_residents']+status['residents']+status['boxers']+h.players.status()
-  result=dict(seconds=h.data.time,device='cpu',num_envs=1,nv=int(h.model.nv),min_awake_dofs=int(paused_dof_min),activity=a.status(),fallen=[r.get('name',r.get('player')) for r in actors if r.get('fallen')],failed=[r.get('name') for r in actors if r.get('failed')],hero_fallen=h.fallen,warnings=int(h.data.warning.number.sum()),wall_s=time.perf_counter()-begin,samples=samples)
+  result=dict(seconds=h.data.time,planner_seed=n.planner.seed,device='cpu',num_envs=1,nv=int(h.model.nv),min_awake_dofs=int(paused_dof_min),activity=a.status(),fallen=[r.get('name',r.get('player')) for r in actors if r.get('fallen')],failed=[r.get('name') for r in actors if r.get('failed')],hero_fallen=h.fallen,warnings=int(h.data.warning.number.sum()),wall_s=time.perf_counter()-begin,samples=samples)
   dance=a.zones['dance_studio']
   result['pass']=bool(dance.pauses>=1 and dance.wakes>=1 and paused_dof_min<h.model.nv-100 and a.error is None and not result['fallen'] and not result['failed'] and not h.fallen and result['warnings']==0)
   out=Path('handshake_runs/zone_city');out.mkdir(parents=True,exist_ok=True);(out/'metrics.json').write_text(json.dumps(result,indent=2));print('RESULT '+json.dumps({k:v for k,v in result.items() if k!='samples'}),flush=True)

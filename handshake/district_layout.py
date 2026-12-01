@@ -2,12 +2,12 @@
 from math import pi,cos,sin
 
 LAYOUT_ID='three-districts-v1'
-WORLD_BOUNDS=(-30,-10,32,258)
-NAVIGATION_BOUNDS=(-30,-12,34,260)
+WORLD_BOUNDS=(-30,-10,38,258)
+NAVIGATION_BOUNDS=(-30,-12,40,260)
 ROAD_START=-6
 ROAD_END=250
 DISTRICTS={
- 'entertainment':dict(title='Развлекательный район',bounds=(-28,8,30,82),hub=(0,12),color='#557c60'),
+ 'entertainment':dict(title='Развлекательный район',bounds=(-28,8,36,82),hub=(0,12),color='#557c60'),
  'services':dict(title='Торгово-сервисный район',bounds=(-28,82,30,166),hub=(0,88),color='#497c96'),
  'industry':dict(title='Промышленный район',bounds=(-28,174,30,252),hub=(0,180),color='#777b80'),
 }
@@ -74,7 +74,7 @@ RESERVES={
  'martial_arts':dict(title='Зал единоборств',center=(-16,37),half=(6,6),district_id='entertainment'),
  'gym_acrobatics':dict(title='Акробатика OmniXtreme',center=(26.5,33),half=(5.5,5),district_id='entertainment'),
  'football_park':dict(title='Футбол и парк',center=(-16,58),half=(9,10),district_id='entertainment'),
- 'skate_ice':dict(title='Скейт-парк и каток',center=(16,68),half=(14,14),district_id='entertainment'),
+ 'skate_ice':dict(title='Скейт-парк и каток',center=(20,68),half=(14,14),district_id='entertainment'),
  'shop':dict(title='Магазин и консультант',center=(-16,91),half=(6,6),district_id='services'),
  'restaurant_reception':dict(title='Ресторан',center=(-16,145),half=(6,9),district_id='services'),
  'sorting_cells':dict(title='Сортировочные ячейки',center=(-16,228),half=(6,10),district_id='industry'),
