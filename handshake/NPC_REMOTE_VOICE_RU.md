@@ -45,7 +45,7 @@ API-ключ пользователя в его внешнем .env не уда�
 Обычная команда сохраняется:
 
 ```sh
-G1_DESKTOP_PLAYERS=2 sh sports.sh
+G1_DESKTOP_PLAYERS=1 sh sports.sh
 ```
 
 По умолчанию G1_NPC_SERVER=192.168.0.109. Launcher не создаёт локальный speech

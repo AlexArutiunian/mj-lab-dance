@@ -7,11 +7,11 @@
 ```sh
 cd /home/al/Github/mj-lab-dance-autopilot
 
-# Quest и спортивные площадки
+# Quest, спортивные площадки и одно место для ПК по умолчанию
 sh sports.sh
 
-# Quest и два игрока с ПК в том же мире
-G1_DESKTOP_PLAYERS=2 sh sports.sh
+# Quest и один игрок с ПК в том же мире
+G1_DESKTOP_PLAYERS=1 sh sports.sh
 
 # Только браузерные игроки, без обязательных Quest и D415
 sh sports.sh --pc
@@ -26,7 +26,7 @@ sh sports.sh --pc
 Полный, более тяжёлый состав по явному запросу:
 
 ```sh
-G1_DESKTOP_PLAYERS=2 sh sports.sh --full
+G1_DESKTOP_PLAYERS=1 sh sports.sh --full
 ```
 
 Файлы и APK без запуска GPU: `sh sports.sh --check`. Остановка мира: Ctrl+C. Подготовленные политики хранятся вне Git, в `~/.cache/g1-world/`. При отсутствии файлов:
