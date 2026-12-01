@@ -48,6 +48,11 @@ def prepare(sdk):
         for(auto* button:g1NpcButtons_)if(button)button->SetVisible(!paused);
         g1Paused_=paused;g1ResumeCountdown_''', 1)
         text = text.replace(':target==g1PauseChip_;', ':target==g1PauseChip_ || std::find(g1NpcButtons_.begin(),g1NpcButtons_.end(),target)!=g1NpcButtons_.end();', 1)
+    if 'g1NpcAim' not in text:
+        text = text.replace('        g1FpvPanel_.Start(fpv,ui_.GetGuiSys(),1600,900);', '''        g1FpvPanel_.Start(fpv,ui_.GetGuiSys(),1600,900);
+        auto* g1NpcAim=ui_.AddLabel("+",{0.f,1.15f,-2.08f},{35,35});
+        g1NpcAim->AddFlags(OVRFW::VRMENUOBJECT_DONT_HIT_ALL);
+''', 1)
     main.write_text(text)
     java = sample/'java'
     java.mkdir(exist_ok=True)

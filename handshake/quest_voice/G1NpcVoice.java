@@ -40,6 +40,15 @@ public final class G1NpcVoice {
     private AudioRecord microphone;
     private AudioTrack speaker;
     private volatile int responseGeneration;
+    private volatile long statusUntil;
+    private static final class NpcRequestError extends Exception {
+        NpcRequestError(String message) { super(message); }
+    }
+
+    private void failure(Exception error, String fallback) {
+        status = error instanceof NpcRequestError ? error.getMessage() : fallback;
+        statusUntil = android.os.SystemClock.elapsedRealtime()+8000;
+    }
 
     public G1NpcVoice(Activity activity) {
         this.activity = activity;
@@ -80,8 +89,8 @@ public final class G1NpcVoice {
                     session = token;
                     subtitle = result.optString("greeting");
                     status = "TALK ready - press RECORD; " + mode.toUpperCase();
-                } catch (Exception ignored) {
-                    if (generation == epoch.get()) status = "NPC unavailable: approach and focus; world must run";
+                } catch (Exception error) {
+                    if (generation == epoch.get()) failure(error,"Нет связи с NPC-сервером ноутбука. Проверьте голосовой канал; API здесь ещё не вызывается.");
                 } finally { busy = false; }
             });
             return;
@@ -121,13 +130,16 @@ public final class G1NpcVoice {
             if (!session.isEmpty() && !state.optBoolean("busy")) {
                 end();
                 status = "Conversation closed - focus NPC and TALK";
-            } else if (session.isEmpty() && !busy) {
-                status = world == null || !world.optBoolean("connected") ? "NPC: waiting for world" : focused.isEmpty() ?
-                    "NPC: approach within 3m, look for 1s" : "NPC: " + focused + " - TALK (" + ("cloud".equals(mode) ? "API PAID" : "LOCAL") + ")";
+            } else if (session.isEmpty() && !busy && android.os.SystemClock.elapsedRealtime() >= statusUntil) {
+                JSONObject personas = state.optJSONObject("personas");
+                JSONObject person = personas == null ? null : personas.optJSONObject(focused);
+                String label = person == null ? focused : person.optString("name", focused);
+                status = world == null || !world.optBoolean("connected") ? "NPC: нет свежих данных мира. Мир на паузе или загружается." : focused.isEmpty() ?
+                    "Посмотрите на NPC в игровом окне, не на другого игрока; затем NPC TALK" : "Выбран: " + label + " — TALK (" + ("cloud".equals(mode) ? "API PAID" : "LOCAL") + ")";
             }
-        } catch (Exception ignored) {
+        } catch (Exception error) {
             if (!session.isEmpty()) end();
-            status = "NPC offline - check laptop voice link";
+            if (android.os.SystemClock.elapsedRealtime() >= statusUntil) failure(error,"Нет голосовой связи с ноутбуком. Видео может работать отдельно; проверьте ADB voice link.");
         }
     }
 
@@ -200,8 +212,8 @@ public final class G1NpcVoice {
             responseGeneration = result.getInt("generation");
             status = result.isNull("audio") ? "Text answer - TTS unavailable" : "NPC speaking - RECORD interrupts";
             if (!result.isNull("audio")) play(Base64.decode(result.getString("audio"), Base64.DEFAULT), generation, token, responseGeneration);
-        } catch (Exception ignored) {
-            if (generation == epoch.get()) status = "Voice request failed - try again or END";
+        } catch (Exception error) {
+            if (generation == epoch.get()) failure(error,"Ошибка передачи голоса. Нажмите END и повторите TALK.");
         } finally { busy = false; }
     }
 
@@ -313,7 +325,20 @@ public final class G1NpcVoice {
                 if (token != null) { connection.setRequestProperty("X-Session", token); connection.setRequestProperty("X-Audio-Format", "wav"); }
                 try (java.io.OutputStream output = connection.getOutputStream()) { output.write(body); }
             }
-            if (connection.getResponseCode() != 200) throw new IllegalStateException("NPC request rejected");
+            int responseCode = connection.getResponseCode();
+            if (responseCode != 200) {
+                String message = "NPC запрос отклонён (" + responseCode + ")";
+                InputStream errorStream = connection.getErrorStream();
+                if (errorStream != null) {
+                    try (InputStream input = errorStream; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                        byte[] buffer = new byte[512]; int n;
+                        while (output.size()<4096 && (n=input.read(buffer,0,Math.min(buffer.length,4096-output.size())))>0) output.write(buffer,0,n);
+                        message = new JSONObject(new String(output.toByteArray(),StandardCharsets.UTF_8)).optString("error",message);
+                    } catch (Exception ignored) { }
+                }
+                if (message.length()>220) message=message.substring(0,220);
+                throw new NpcRequestError(message);
+            }
             try (InputStream input = connection.getInputStream(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[8192]; int n;
                 while ((n = input.read(buffer)) != -1) {

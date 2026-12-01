@@ -21,7 +21,7 @@ def visible(model, data, start, target, hero_root, npc_root):
             return True
         body = int(model.geom_bodyid[int(hit[0])])
         root = int(model.body_rootid[body])
-        if root == npc_root:
+        if (body in npc_root if isinstance(npc_root, frozenset) else root == npc_root):
             return True
         if root != hero_root:
             return False
@@ -49,6 +49,17 @@ def candidates(hero, walkers, root_name='pelvis'):
     found = []
     eligible = []
     for row in walkers:
+        if hasattr(row,'target_body'):
+            # Authored visual residents can speak but are never given physical
+            # turn/gesture commands. Body IDs also cover flattened mocap rigs.
+            target=d.xpos[row.target_body].copy()
+            delta=target-origin;distance=float(np.linalg.norm(delta))
+            if not .25 < distance <= 3.:continue
+            if not visible(m,d,origin,target,hero_root,row.body_ids):continue
+            eligible.append(row.name)
+            score=float(np.dot(forward,delta)/max(distance,1e-6))
+            if score >= math.cos(math.radians(18)):found.append((score,-distance,row.name))
+            continue
         name = row['resident'].name
         # Do not interrupt runners, boxing, dancing or mocap-only venue actors.
         if name not in ('walker_blue', 'walker_amber') or row.get('fallen'):

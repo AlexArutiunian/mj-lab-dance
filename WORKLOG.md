@@ -1,5 +1,29 @@
 # Worklog
 
+## 2026-12-01 — fix incomplete NPC selection and hidden Quest errors
+
+- Confirmed user's report was Quest-side; PC telemetry alone did not diagnose it.
+  Local LLM/STT/TTS services healthy. Detected missing ADB voice reverse during
+  runtime checks; restoring that transport does not restart the world.
+- Added scene-derived NPC catalog and dynamic bounded personas, excluding human
+  players. Visual bartender and sports NPCs can speak without changing their
+  physics/control. Existing qualified walker turn/arm reference paths retained.
+- Native APK now preserves actionable backend errors for8s instead of masking
+  them as API/local failures, names the selected NPC and adds an FPV aim marker.
+- Built updated APK;72 targeted tests pass. No world restart or APK installation
+  performed yet because the user previously asked to preserve the live session.
+
+## 2026-12-01 — actual GPT-Live voice API smoke
+
+- Corrected prior scope: Luna text test was not a Live voice test. Added an
+  explicit, bounded synthetic-audio Live smoke with external key and shared
+  persistent ledger; not part of application startup.
+- Initial pre-Upgrade HTTP403 recorded as no session created. Server-side
+  WebSocket client without Origin then passed input+output audio/transcript
+  and confirmed graceful close: final usage10s, estimated $0.008333334.
+- Live output: «Привет! Да, слышу.»;362240 bytes PCM16/16kHz. No backend calls
+  or human microphone. Quest Live streaming integration remains pending.
+
 ## 2026-12-01 — native voice inside the existing Quest application
 
 - Added AudioRecord/AudioTrack, JNI/native voice controls and microphone

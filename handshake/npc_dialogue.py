@@ -4,6 +4,7 @@ import math
 import secrets
 import threading
 import time
+import re
 
 
 @dataclass(frozen=True)
@@ -14,10 +15,25 @@ class Persona:
 
 
 PERSONAS = {
-    'walker_blue': Persona('Синий консультант', 'консультант квартала', 'Привет! Я помогу сориентироваться в квартале. Что тебя интересует?'),
-    'walker_amber': Persona('Янтарный сосед', 'житель квартала', 'Привет! Как дела? Хочешь узнать о нашем районе?'),
+    'walker_blue': Persona('Консультант — NPC', 'консультант квартала', 'Привет! Я помогу сориентироваться в квартале. Что тебя интересует?'),
+    'walker_amber': Persona('Сосед — NPC', 'житель квартала', 'Привет! Как дела? Хочешь узнать о нашем районе?'),
     'bartender': Persona('Бармен', 'бармен кафе', 'Привет! Добро пожаловать в кафе. Пока могу только поговорить: наливание ещё не подключено.'),
 }
+
+
+def register_catalog(catalog):
+    """Accept only the bounded NPC registry from authenticated local world IPC."""
+    if not isinstance(catalog, list) or len(catalog) > 64:
+        return
+    for row in catalog:
+        if not isinstance(row, dict):continue
+        name, label, role = row.get('id'), row.get('label'), row.get('role')
+        if (not isinstance(name, str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,63}', name)
+            or name.startswith(('player', 'desktop', 'quest'))
+            or not isinstance(label, str) or not 1 <= len(label) <= 100
+            or not isinstance(role, str) or not 1 <= len(role) <= 160):continue
+        if name not in PERSONAS and len(PERSONAS) < 64:
+            PERSONAS[name] = Persona(label, role, f'Привет! Я {label.removesuffix(" — NPC")}. О чём хочешь поговорить?')
 
 
 class Conversation:

@@ -10,7 +10,7 @@ import socket
 import threading
 import time
 
-from .npc_dialogue import Focus
+from .npc_dialogue import Focus, register_catalog
 
 KEY_PATH = Path.home()/'.local/state/g1-npc/ipc.key'
 WORLD_PORT = 10093
@@ -40,7 +40,7 @@ def encode(key, message):
 
 
 def decode(key, raw, now):
-    if len(raw) > 4096 or len(raw) < 33 or not hmac.compare_digest(raw[:32], hmac.digest(key, raw[32:], 'sha256')):
+    if len(raw) > 16384 or len(raw) < 33 or not hmac.compare_digest(raw[:32], hmac.digest(key, raw[32:], 'sha256')):
         raise ValueError('Invalid IPC authentication')
     message = json.loads(raw[32:])
     if not isinstance(message, dict) or type(message.get('stamp')) not in (int, float):
@@ -63,7 +63,7 @@ class WorldLink:
         self.last_receive = self.last_send = -math.inf
         self.sequence = -math.inf
 
-    def tick(self, candidate, eligible, focus_source='torso', observers=None):
+    def tick(self, candidate, eligible, focus_source='torso', observers=None, catalog=None):
         now = time.monotonic()
         focused = self.focus.update(candidate, now)
         observer_states={'quest':dict(focus=focused,eligible=eligible,focus_source=focus_source)}
@@ -74,12 +74,12 @@ class WorldLink:
         if now-self.last_send >= .1:
             self.last_send = now
             try:
-                self.socket.sendto(encode(self.key, {'stamp': now, 'focus': focused, 'eligible': eligible, 'focus_source': focus_source,'observers':observer_states}), ('127.0.0.1', self.brain_port))
+                self.socket.sendto(encode(self.key, {'stamp': now, 'focus': focused, 'eligible': eligible, 'focus_source': focus_source,'observers':observer_states,'catalog':catalog}), ('127.0.0.1', self.brain_port))
             except OSError:
                 pass
         for _ in range(8):
             try:
-                raw, _ = self.socket.recvfrom(4097)
+                raw, _ = self.socket.recvfrom(16385)
             except BlockingIOError:
                 break
             try:
@@ -123,7 +123,10 @@ class BrainLink:
         with self.lock:
             connected = time.monotonic()-self.last < .75
             view=self.current.get('observers',{}).get(observer,self.current if observer=='quest' else {})
-            return {'connected': connected, 'focus': view.get('focus') if connected else None, 'focus_source': view.get('focus_source', 'torso'),'observer':observer}
+            return {'connected': connected, 'focus': view.get('focus') if connected else None,
+                    'eligible': list(view.get('eligible', [])) if connected else [],
+                    'npc_ids':[row['id'] for row in (self.current.get('catalog') or []) if isinstance(row,dict) and isinstance(row.get('id'),str)] or ['walker_blue','walker_amber'],
+                    'focus_source': view.get('focus_source', 'torso'),'observer':observer}
 
     def can_talk(self, npc, observer='quest'):
         with self.lock:
@@ -141,8 +144,9 @@ class BrainLink:
             while not self.stop.is_set():
                 now = time.monotonic()
                 try:
-                    raw, _ = self.socket.recvfrom(4097)
+                    raw, _ = self.socket.recvfrom(16385)
                     message = decode(self.key, raw, time.monotonic())
+                    register_catalog(message.get('catalog'))
                     with self.lock:
                         if message['stamp'] > self.last:
                             self.current, self.last = message, message['stamp']

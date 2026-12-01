@@ -106,6 +106,9 @@ class Crowd:
         if os.environ.get('G1_NPC_CHAT','0')=='1':
             from .npc_world_link import WorldLink
             self.chat=WorldLink()
+            from .npc_catalog import build_catalog
+            self.chat_entities=build_catalog(self.model,(self.hero.world_info or {}).get('residents',[]))
+            self.chat_catalog=[entity.descriptor() for entity in self.chat_entities]
             from .npc_gestures import LocalGestureReference
             for row in self.walkers:
                 c=row['controller']
@@ -141,15 +144,15 @@ class Crowd:
         tick=time.perf_counter();self.animate(t);self.boxing.prepare(t)
         if self.chat is not None:
             from .npc_attention import candidates
-            candidate,eligible=candidates(self.hero,self.walkers)
+            candidate,eligible=candidates(self.hero,self.chat_entities)
             observers={};self.chat_target_position=self.data.qpos[:3].copy()
             players=getattr(self.hero,'players',None)
             if players is not None:
                 for i,_,heading,pitch in players.lobby.views():
                     actor=players.rows[i];c=actor['controller'];c.viewer_heading=heading;c.viewer_pitch=pitch
-                    target,near=candidates(c,self.walkers,root_name=actor['prefix']+'pelvis')
+                    target,near=candidates(c,self.chat_entities,root_name=actor['prefix']+'pelvis')
                     observers['player_'+str(i+1)]=dict(candidate=target,eligible=near,position=self.data.qpos[c.root_q:c.root_q+3].copy())
-            self.chat_focus,self.chat_command=self.chat.tick(candidate,eligible,'quest_head' if getattr(self.hero,'viewer_heading',None) is not None else 'torso',observers)
+            self.chat_focus,self.chat_command=self.chat.tick(candidate,eligible,'quest_head' if getattr(self.hero,'viewer_heading',None) is not None else 'torso',observers,catalog=self.chat_catalog)
             if self.chat_command and self.chat_command.get('observer') in observers:
                 self.chat_target_position=observers[self.chat_command['observer']]['position']
         if self.extra is not None:self.extra.prepare(t)
@@ -175,14 +178,14 @@ class Crowd:
             near=any(np.linalg.norm(q[:2]-p)<(1.6 if j==0 else 1.25) for j,p in enumerate(positions) if j!=index+1)
             if near or row['fallen']:speed=0
             nav.set_command([speed,0,np.clip(1.3*error,-.45,.45)],t)
-            if self.chat is not None and self.chat_focus==r.name and not row['fallen']:
+            if self.chat is not None and self.chat_focus==r.name and r.role=='walk' and not row['fallen']:
                 from .npc_attention import turn_command
                 nav.set_command(turn_command(q,self.chat_target_position,yaw),t)
             nav.tick(q,t,t,c.dt)
             reference=nav
             if self.chat is not None:
                 reference=row['chat_reference']
-                speaking=bool(self.chat_command and self.chat_command.get('npc')==r.name and self.chat_command.get('state')=='SPEAKING')
+                speaking=bool(r.role=='walk' and self.chat_command and self.chat_command.get('npc')==r.name and self.chat_command.get('state')=='SPEAKING')
                 reference.set_state(speaking,t)
             row['target']=c.compute_control(reference,t,infer=(self.tick+index)%2==0)
         self.tick+=1

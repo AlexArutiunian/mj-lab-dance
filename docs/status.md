@@ -1,5 +1,14 @@
 # Project status
 
+2026-12-01 NPC selection correction prepared: replace two-walker allowlist with
+bounded authenticated scene catalog. Register authored physical/visual NPCs by
+body names, excluding desktop/Quest players. Head-target visibility covers
+flattened mocap actors without treating all static world bodies as NPCs.
+Only previously qualified walkers receive turn/gesture references; sport
+controllers remain unchanged. Quest now displays cached server rejection for8s,
+named selected NPC and FPV aim marker. APK rebuilt;72 targeted tests pass.
+Running world still has old two-NPC registry; deployment/restart pending.
+
 2026-12-01 Follow-up launch/load fix: sports default now compact + Omni off,
 full roster opt-in via --full. USB preferred for ADB management, nonblocking
 XR launch; client timeout no longer tears down world. Actual Quest log shows
@@ -7,6 +16,15 @@ Horizon OS system-dialog gate, needs user dismissal in headset. LAN URLs
 forwarded into supervisor terminal. Unoccupied desktop avatars retain50Hz
 SONIC feedback, defer locomotion planner until join;3x60s idle passes, seed0
 drift1.7cm. Live lightweight Quest performance not yet measured.
+
+2026-12-01 separate GPT-Live-1.1 voice smoke PASS: synthetic Russian audio
+input, recognized input and spoken Russian output transcripts,362240 bytes
+PCM16/16kHz output, session.started and confirmed session.closed(close_requested),
+final usage10s, estimated $0.008333334. Shared ledger total $0.008364434;
+no unknown calls. HTTP403 before Upgrade on first attempt corrected by server
+client without Origin. This does not implement Live in the Quest APK: current
+native voice remains local STT -> local/Luna text -> local TTS. No human mic,
+backend delegation, new live-app rollout or additional Quest restart.
 
 2026-12-01 Sports + shared clients integration: all60 G1 Moves exports pinned,
 60 full clips/59 three-cycle passes (seed0); four actors and explicit per-actor

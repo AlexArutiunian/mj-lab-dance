@@ -17,6 +17,22 @@ from urllib.error import URLError
 from .npc_dialogue import Conversation, PERSONAS, offline_reply
 
 PAGE = Path(__file__).with_name('npc_voice.html')
+WORLD_TALKERS = frozenset(('walker_blue', 'walker_amber'))
+
+
+class TalkUnavailable(ValueError):
+    """User-facing local interaction failure; never includes credentials or model errors."""
+
+
+def explain_talk_unavailable(world, npc, observer):
+    view = world.snapshot(observer)
+    if npc not in view.get('npc_ids',WORLD_TALKERS):
+        return 'Этот персонаж не выбран в мире. Игроки с ПК — живые люди, а не NPC. Посмотрите на персонажа с пометкой NPC.'
+    if not view.get('connected'):
+        return 'Нет свежей связи с миром NPC. Проверьте, что мир запущен и не находится на паузе.'
+    if npc not in view.get('eligible', []):
+        return 'Подойдите к NPC ближе 3 м. Между вами не должно быть стены, прилавка или другого препятствия.'
+    return 'Посмотрите на NPC в игровом окне около 1 секунды, затем нажмите NPC TALK в Quest или E → Начать разговор на ПК.'
 
 
 def local_url(value):
@@ -182,7 +198,7 @@ def handler_for(app):
                         'budget': app.cloud.budget.summary() if app.cloud else None,
                         'stt': bool(app.backend.voice), 'llm': bool(app.backend.llm),
                         'world': app.world.snapshot(observer) if app.world else None,
-                        'personas': {key: {'name': p.name, 'role': p.role, 'greeting': p.greeting} for key, p in PERSONAS.items()}})
+                        'personas': {key: {'name': p.name, 'role': p.role, 'greeting': p.greeting} for key, p in PERSONAS.copy().items() if app.world is None or key in app.world.snapshot(observer).get('npc_ids',WORLD_TALKERS)}})
             self.send(404, {'error': 'Not found'})
 
         def do_POST(self):
@@ -218,8 +234,10 @@ def handler_for(app):
                     if mode not in ('local', 'cloud') or (mode == 'cloud' and app.cloud is None):
                         raise ValueError('Requested brain unavailable')
                     if app.world and not app.world.can_talk(npc,observer):
-                        raise ValueError('Сфокусируйтесь на доступном NPC в живом мире')
+                        raise TalkUnavailable(explain_talk_unavailable(app.world,npc,observer))
                     with c.lock:
+                        if c.session:
+                            raise TalkUnavailable('Другой разговор уже идёт. Завершите его перед новым TALK.')
                         session = c.begin(npc)
                         c.observer=observer
                         app.mode = mode
@@ -238,6 +256,8 @@ def handler_for(app):
                 if self.path == '/api/text':
                     return self.send(200, app.respond(body.get('session'), text=body.get('text')))
                 self.send(404, {'error': 'Not found'})
+            except TalkUnavailable as error:
+                self.send(400, {'error': str(error)})
             except (ValueError, KeyError, TypeError):
                 self.send(400, {'error': 'Запрос отклонён: проверьте разговор, текст и доступность NPC'})
             except (URLError, TimeoutError, OSError):
