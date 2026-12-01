@@ -23,6 +23,7 @@ else
 fi
 printf 'Спортивный профиль: %s; состав NPC: %s; OmniXtreme: %s (1=вкл, 0=выкл).\n' \
   "$sport_profile" "$G1_NPC_POPULATION" "$G1_OMNIXTREME_NPC"
+export G1_PLANNER_DEVICE="${G1_PLANNER_DEVICE:-cuda}"
 export G1_OMNI_DEVICE="${G1_OMNI_DEVICE:-cuda}"
 if [ "$sport_client" = pc ]; then exec sh multiplayer.sh "$@"; fi
 exec sh run.sh "$@"

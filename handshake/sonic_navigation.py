@@ -6,6 +6,9 @@ existing FURRY autonomous_legs adapter (Apache-2.0). No canned gait or root forc
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import time
+import os
+import threading
+from functools import lru_cache
 import numpy as np
 import onnxruntime as ort
 from scipy.spatial.transform import Rotation,Slerp
@@ -42,8 +45,22 @@ class Plan:
         return q,v
 
 
+@lru_cache(maxsize=2)
+def _cuda_planner(path):
+    from .ort_runtime import session
+    # Share immutable weights; each Navigation retains its own context and plans.
+    return session(path,'cuda',threads=1),threading.Lock()
+
+
 class NeuralPlanner:
-    def __init__(self,path=PLANNER):
+    def __init__(self,path=PLANNER,device=None):
+        self.device=device or os.environ.get('G1_PLANNER_DEVICE','cpu')
+        self.run_lock=None
+        if self.device=='cuda':
+            self.session,self.run_lock=_cuda_planner(str(Path(path).resolve()))
+            self.last_ms=0.
+            return
+        if self.device!='cpu':raise ValueError('Expected cpu or cuda planner')
         opts=ort.SessionOptions();opts.intra_op_num_threads=2;opts.inter_op_num_threads=1
         opts.add_session_config_entry('session.intra_op.allow_spinning','0')
         opts.add_session_config_entry('session.inter_op.allow_spinning','0')
@@ -57,7 +74,12 @@ class NeuralPlanner:
             random_seed=np.array([11],np.int64),has_specific_target=np.zeros((1,1),np.int64),
             specific_target_positions=np.zeros((1,4,3),np.float32),specific_target_headings=np.zeros((1,4),np.float32),
             allowed_pred_num_tokens=np.array([[1]*6+[0]*5],np.int64),height=np.array([-1],np.float32))
-        tick=time.perf_counter();poses,count=self.session.run(None,feed);self.last_ms=(time.perf_counter()-tick)*1000
+        tick=time.perf_counter()
+        lock=getattr(self,'run_lock',None)
+        if lock is None:poses,count=self.session.run(None,feed)
+        else:
+            with lock:poses,count=self.session.run(None,feed)
+        self.last_ms=(time.perf_counter()-tick)*1000
         count=int(count.item())
         if not 4<=count<=64:raise ValueError('Invalid planner frame count')
         return poses[0,:count]
