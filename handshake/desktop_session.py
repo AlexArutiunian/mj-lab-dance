@@ -1,7 +1,7 @@
 """Browser host + the same local-first NPC brain used by the Quest launcher."""
 import os,signal,subprocess,sys,time
 from pathlib import Path
-from .launch_session import ROOT,npc_voice_settings,npc_voice_command
+from .launch_session import ROOT,npc_voice_settings,npc_voice_command,start_npc_transports
 
 
 def main():
@@ -11,6 +11,7 @@ def main():
     signal.signal(signal.SIGTERM,interrupted)
     try:
         if enabled:
+            start_npc_transports(env)
             cmd=npc_voice_command(env)
             if cmd is not None:
                 folder=ROOT/'handshake_runs/desktop_sessions'/time.strftime('%Y%m%d-%H%M%S');folder.mkdir(parents=True,exist_ok=True)

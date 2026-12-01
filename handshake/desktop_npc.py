@@ -7,12 +7,21 @@ from urllib.error import HTTPError,URLError
 class DesktopNpc:
     def __init__(self,lobby,port=8791):
         self.lobby=lobby;self.base=f'http://127.0.0.1:{port}';self.http=build_opener(ProxyHandler({}))
+        self.proxy_token=None
+        if port==8791:
+            from .npc_lan import CONFIG
+            try:
+                config=json.loads(CONFIG.read_text())
+                if config.get('remote'):
+                    self.base=f"http://{config['host']}:{config['port']}";self.proxy_token=config['proxy_token']
+            except (OSError,ValueError,KeyError):pass
         self.sessions={};self.lock=threading.Lock()
     def forward(self,lease,path,message=None):
         i=self.lobby.index(lease);observer='player_'+str(i+1)
         with self.lobby.condition:active={s.lease for s in self.lobby.slots if self.lobby.clock()-s.seen<60}
         with self.lock:self.sessions={key:value for key,value in self.sessions.items() if key in active}
         headers={'Origin':self.base,'Content-Type':'application/json','X-Observer':observer}
+        if self.proxy_token:headers['X-G1-Proxy-Token']=self.proxy_token
         allowed={'state','talk','text','end','interrupt','playback'}
         if path not in allowed:raise ValueError('Unknown NPC action')
         if path=='state':body=None

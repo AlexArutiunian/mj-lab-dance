@@ -19,7 +19,9 @@ def npc_voice_settings(environ):
 
 
 def npc_voice_command(environ):
-    """Reuse a world-aware service, otherwise launch a local-first stdlib worker."""
+    """Remote .109 by default; local worker only with an explicit developer override."""
+    if environ.get('G1_NPC_SERVER','192.168.0.109')!='local':
+        return None  # Remote deployment owns speech/brain workers; never spawn them on the laptop.
     import json
     from urllib.request import build_opener, ProxyHandler
     from urllib.error import URLError
@@ -44,6 +46,26 @@ def npc_voice_command(environ):
             raise RuntimeError('Explicit cloud opt-in requires G1_NPC_KEY_FILE outside Git')
         command += ['--enable-cloud', '--key-file', key_file]
     return command
+
+
+def start_npc_transports(environ):
+    if environ.get('G1_NPC_SERVER','192.168.0.109')!='local':
+        subprocess.run(['systemctl','--user','start','g1-npc-wifi-transport.service','g1-npc-world-relay.service'],capture_output=True,timeout=10)
+
+
+def npc_lan_command(config):
+    if config.get('remote'):return None
+    import json
+    from urllib.request import build_opener,ProxyHandler,Request
+    from urllib.error import URLError
+    try:
+        request=Request(f"http://{config['host']}:{config['port']}/health",headers={'X-G1-Voice-Token':config['token']})
+        with build_opener(ProxyHandler({})).open(request,timeout=1) as response:state=json.load(response)
+        if state.get('service')!='g1-npc-lan' or state.get('quest')!=config['quest']:
+            raise RuntimeError('NPC LAN port is occupied by a different service')
+        return None
+    except (URLError,TimeoutError,OSError):
+        return ['/usr/bin/python3','-u','-m','handshake.npc_lan','--quest-host',config['quest']]
 
 
 def adb(*args, timeout=12):
@@ -94,7 +116,7 @@ def check_children(children,logs,camera_required,warned):
         code=child.poll()
         if code is None:continue
         message=f'{name} завершился (код {code}). См. {logs / (name + ".log")}'
-        if name=='npc-voice':
+        if name in ('npc-voice','npc-lan','npc-relay'):
             if name not in warned:
                 print('NPC-голос недоступен; физический мир продолжает работать. '+message,flush=True)
                 warned.add(name)
@@ -195,10 +217,6 @@ def main():
     serial = quest_serial(serials,args.host)
     if serial is None:
         raise SystemExit('Quest не найден. Включи его, подключи USB и разреши USB debugging. Затем повтори sh run.sh.')
-    if voice_enabled:
-        result = adb('-s', serial, 'reverse', 'tcp:8791', 'tcp:8791')
-        if result.returncode:
-            raise SystemExit('Не удалось создать приватный голосовой канал Quest → ноутбук через ADB reverse.')
     # Update the native app when the local checkpoint APK changes, not each launch.
     import hashlib
     marker = '/data/local/tmp/g1-teleop-apk.sha256'
@@ -216,6 +234,23 @@ def main():
             adb('-s', serial, 'shell', 'sh', '-c', "'echo " + digest + ' > ' + marker + "'")
     elif not installed:
         raise SystemExit('Приложение G1Teleop не установлено; резервный APK не найден.')
+    voice_lan_config=None
+    if voice_enabled:
+        from .npc_lan import prepare_config,pair_quest,CONFIG
+        import json
+        if os.environ.get('G1_NPC_SERVER','192.168.0.109')=='local':
+            voice_lan_config=prepare_config(args.host)
+        else:
+            try:voice_lan_config=json.loads(CONFIG.read_text())
+            except (OSError,ValueError):raise SystemExit('Нужно однократно настроить NPC voice на .109; локальная тяжёлая модель автоматически не запускается.')
+            if not voice_lan_config.get('remote') or voice_lan_config.get('server',voice_lan_config.get('host'))!=os.environ.get('G1_NPC_SERVER','192.168.0.109'):
+                raise SystemExit('NPC pairing должен указывать на выбранный удалённый сервер.')
+            start_npc_transports(os.environ)
+        try:
+            pair_quest(serial,voice_lan_config)
+            print('NPC-голос: Wi-Fi до сервера .109; на ноутбуке только транспорт. ADB нужен для установки/сопряжения.',flush=True)
+        except (RuntimeError,subprocess.TimeoutExpired):
+            print('Не удалось обновить Wi-Fi сопряжение NPC. Мир продолжит работу; в шлеме будет виден статус голоса.',flush=True)
     logs = ROOT / 'handshake_runs' / 'sessions' / time.strftime('%Y%m%d-%H%M%S')
     logs.mkdir(parents=True)
     env = os.environ.copy()
@@ -247,6 +282,12 @@ def main():
             voice_command = None
         if voice_command:
             commands.insert(0, ('npc-voice', voice_command, env))
+        if voice_lan_config:
+            lan_command=npc_lan_command(voice_lan_config)
+            if lan_command:commands.insert(1,('npc-lan',lan_command,env))
+            if voice_lan_config.get('remote'):
+                relay_running=subprocess.run(['systemctl','--user','is-active','--quiet','g1-npc-world-relay.service']).returncode==0
+                if not relay_running:commands.insert(1,('npc-relay',['/usr/bin/python3','-u','-m','handshake.npc_ipc_relay','--ssh-target','alpc@'+voice_lan_config.get('server',voice_lan_config['host'])],env))
     children = []
     warned=set()
     files = []

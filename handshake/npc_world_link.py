@@ -107,12 +107,14 @@ class WorldLink:
 
 
 class BrainLink:
-    def __init__(self, port=BRAIN_PORT, world_port=WORLD_PORT):
+    def __init__(self, port=BRAIN_PORT, world_port=WORLD_PORT, bind='127.0.0.1', world_host='127.0.0.1', wall_clock=False):
         self.key = ipc_key()
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.socket.bind(('127.0.0.1', port))
+        self.socket.bind((bind, port))
         self.socket.settimeout(.1)
         self.world_port = world_port
+        self.world_host = world_host
+        self.clock = time.time if wall_clock else time.monotonic
         self.lock = threading.Lock()
         self.current = {}
         self.last = -math.inf
@@ -121,7 +123,7 @@ class BrainLink:
 
     def snapshot(self,observer='quest'):
         with self.lock:
-            connected = time.monotonic()-self.last < .75
+            connected = self.clock()-self.last < .75
             view=self.current.get('observers',{}).get(observer,self.current if observer=='quest' else {})
             return {'connected': connected, 'focus': view.get('focus') if connected else None,
                     'eligible': list(view.get('eligible', [])) if connected else [],
@@ -131,13 +133,13 @@ class BrainLink:
     def can_talk(self, npc, observer='quest'):
         with self.lock:
             view=self.current.get('observers',{}).get(observer,self.current if observer=='quest' else {})
-            return (time.monotonic()-self.last < .75 and view.get('focus') == npc
+            return (self.clock()-self.last < .75 and view.get('focus') == npc
                     and npc in view.get('eligible', []))
 
     def present(self, npc, observer='quest'):
         with self.lock:
             view=self.current.get('observers',{}).get(observer,self.current if observer=='quest' else {})
-            return time.monotonic()-self.last < .75 and npc in view.get('eligible', [])
+            return self.clock()-self.last < .75 and npc in view.get('eligible', [])
 
     def start(self, conversation):
         def run():
@@ -145,7 +147,7 @@ class BrainLink:
                 now = time.monotonic()
                 try:
                     raw, _ = self.socket.recvfrom(16385)
-                    message = decode(self.key, raw, time.monotonic())
+                    message = decode(self.key, raw, self.clock())
                     register_catalog(message.get('catalog'))
                     with self.lock:
                         if message['stamp'] > self.last:
@@ -158,10 +160,10 @@ class BrainLink:
                     conversation.expire()
                     if conversation.session and not self.present(conversation.npc,getattr(conversation,'observer','quest')):
                         conversation.end(conversation.session)
-                    command = {'stamp': time.monotonic(), 'npc': getattr(conversation, 'npc', None) if conversation.session else None,
+                    command = {'stamp': self.clock(), 'npc': getattr(conversation, 'npc', None) if conversation.session else None,
                                'state': conversation.state, 'generation': conversation.generation,'observer':getattr(conversation,'observer','quest')}
                 try:
-                    self.socket.sendto(encode(self.key, command), ('127.0.0.1', self.world_port))
+                    self.socket.sendto(encode(self.key, command), (self.world_host, self.world_port))
                 except OSError:
                     pass
         self.thread = threading.Thread(target=run, daemon=True, name='npc-world-ipc')

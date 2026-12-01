@@ -272,6 +272,10 @@ def main():
     parser.add_argument('--llm-url', help='Existing local OpenAI-compatible server, e.g. http://127.0.0.1:18089')
     parser.add_argument('--model')
     parser.add_argument('--world', action='store_true', help='Require authenticated live-world focus')
+    parser.add_argument('--ipc-bind',default='127.0.0.1')
+    parser.add_argument('--world-host',default='127.0.0.1')
+    parser.add_argument('--world-port',type=int,default=10093)
+    parser.add_argument('--ipc-wall-clock',action='store_true',help='Cross-host IPC uses synchronized Unix time')
     parser.add_argument('--enable-cloud', action='store_true', help='Offer explicit text-only API mode; default remains local')
     parser.add_argument('--key-file', help='External key file, only read when cloud explicitly enabled')
     parser.add_argument('--budget-db', default=str(Path.home()/'.local/state/g1-npc/budget.sqlite3'))
@@ -279,7 +283,7 @@ def main():
     world = None
     if args.world:
         from .npc_world_link import BrainLink
-        world = BrainLink()
+        world = BrainLink(bind=args.ipc_bind,world_host=args.world_host,world_port=args.world_port,wall_clock=args.ipc_wall_clock)
     cloud = None
     if args.enable_cloud:
         if not args.key_file:

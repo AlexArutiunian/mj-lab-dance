@@ -12,6 +12,8 @@ import android.util.Base64;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.ByteBuffer;
@@ -25,7 +27,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /** Local laptop transport only. No project API key or cloud endpoint in the APK. */
 public final class G1NpcVoice {
-    private static final String BASE = "http://127.0.0.1:8791";
+    private volatile String voiceBase = null, deviceToken = "";
+    private volatile String processingServer = "удалённый сервер";
+    private long configModified = -1;
     private static final int RATE = 16000, MAX_SAMPLES = RATE * 15;
     public static final int MICROPHONE_PERMISSION = 703;
     private final Activity activity;
@@ -88,9 +92,9 @@ public final class G1NpcVoice {
                     }
                     session = token;
                     subtitle = result.optString("greeting");
-                    status = "TALK ready - press RECORD; " + mode.toUpperCase();
+                    status = "TALK готов — RECORD; " + mode.toUpperCase()+" @ "+processingServer;
                 } catch (Exception error) {
-                    if (generation == epoch.get()) failure(error,"Нет связи с NPC-сервером ноутбука. Проверьте голосовой канал; API здесь ещё не вызывается.");
+                    if (generation == epoch.get()) failure(error,"Нет Wi-Fi связи с NPC-сервером ноутбука. Проверьте сеть Quest и ноутбука.");
                 } finally { busy = false; }
             });
             return;
@@ -122,6 +126,7 @@ public final class G1NpcVoice {
     private void refresh() {
         if (closed) return;
         try {
+            loadPairing();
             JSONObject state = json("/api/state", null, false);
             JSONObject world = state.optJSONObject("world");
             focused = world != null && world.optBoolean("connected") ? world.optString("focus", "") : "";
@@ -139,7 +144,7 @@ public final class G1NpcVoice {
             }
         } catch (Exception error) {
             if (!session.isEmpty()) end();
-            if (android.os.SystemClock.elapsedRealtime() >= statusUntil) failure(error,"Нет голосовой связи с ноутбуком. Видео может работать отдельно; проверьте ADB voice link.");
+            if (android.os.SystemClock.elapsedRealtime() >= statusUntil) failure(error,"Нет Wi-Fi голосовой связи с ноутбуком. Проверьте общую сеть и NPC voice LAN server.");
         }
     }
 
@@ -312,11 +317,14 @@ public final class G1NpcVoice {
     }
 
     private JSONObject request(String path, byte[] body, String token, boolean cancellable) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) new URL(BASE + path).openConnection();
+        String base = voiceBase, capability = deviceToken;
+        if (base == null || capability.isEmpty()) throw new NpcRequestError("Не настроен Wi-Fi голос. Один раз запустите обновлённый sports.sh или run.sh с ноутбука для сопряжения.");
+        HttpURLConnection connection = (HttpURLConnection) new URL(base + path).openConnection();
         if (cancellable) pending = connection;
         connection.setConnectTimeout(2000); connection.setReadTimeout("/api/audio".equals(path) ? 85000 : 3000);
         connection.setUseCaches(false);
-        connection.setRequestProperty("Origin", BASE);
+        connection.setRequestProperty("Origin", base);
+        connection.setRequestProperty("X-G1-Voice-Token", capability);
         try {
             if (body != null) {
                 connection.setRequestMethod("POST"); connection.setDoOutput(true);
@@ -351,6 +359,33 @@ public final class G1NpcVoice {
             if (pending == connection) pending = null;
             connection.disconnect();
         }
+    }
+
+    private void loadPairing() throws Exception {
+        File config = new File(activity.getFilesDir(), "npc_lan.json");
+        if (!config.exists()) return;
+        if (config.lastModified() == configModified && voiceBase != null) return;
+        if (config.length() > 4096) throw new NpcRequestError("Некорректная конфигурация Wi-Fi голоса");
+        byte[] raw = new byte[(int)config.length()];
+        try (FileInputStream input = new FileInputStream(config)) {
+            int offset=0,n;
+            while (offset<raw.length && (n=input.read(raw,offset,raw.length-offset))>0) offset+=n;
+            if (offset!=raw.length) return;
+        }
+        JSONObject data = new JSONObject(new String(raw,StandardCharsets.UTF_8));
+        String host = data.getString("host"), capability = data.getString("token");
+        int port = data.getInt("port");
+        if (!host.matches("[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+")) throw new NpcRequestError("Для Wi-Fi голоса нужен локальный IPv4 ноутбука");
+        String[] parts = host.split("\\.");
+        int a=Integer.parseInt(parts[0]),b=Integer.parseInt(parts[1]);
+        for (String part:parts) if (Integer.parseInt(part)>255) throw new NpcRequestError("Некорректный Wi-Fi адрес");
+        if (!(a==10 || a==192&&b==168 || a==172&&b>=16&&b<=31) || port<1024 || port>65535 || !capability.matches("[A-Za-z0-9_-]{32,128}"))
+            throw new NpcRequestError("Некорректное локальное сопряжение голоса");
+        String endpoint = "http://"+host+":"+port;
+        if (voiceBase != null && (!endpoint.equals(voiceBase) || !capability.equals(deviceToken))) end();
+        deviceToken=capability;voiceBase=endpoint;configModified=config.lastModified();
+        processingServer=data.optString("server","удалённый сервер");
+        status="Wi-Fi голос подключён; обработка на "+processingServer;
     }
 
     private static byte[] wav(byte[] pcm) {

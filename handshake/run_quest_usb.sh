@@ -15,7 +15,6 @@ while true; do
   adb wait-for-device
   adb forward tcp:10082 tcp:10082
   adb reverse tcp:10085 tcp:10085
-  if [ "${G1_NPC_CHAT:-0}" = 1 ]; then adb reverse tcp:8791 tcp:8791; fi
   /home/al/.venvs/instanthmr/bin/python -u -m handshake.send_quest_video \
     --host 127.0.0.1 --shm g1_fullbody_xr_rgb --fps 30 --quality 72 || true
   sleep 2

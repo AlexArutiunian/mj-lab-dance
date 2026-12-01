@@ -38,6 +38,8 @@ class Budget:
             db.execute('CREATE TABLE IF NOT EXISTS calls (id INTEGER PRIMARY KEY, created REAL NOT NULL, held INTEGER NOT NULL, status TEXT NOT NULL)')
 
     def reserve(self):
+        if self.path.with_suffix(self.path.suffix+'.remote').exists():
+            raise ValueError('NPC billing authority moved to the remote server; run cloud requests there')
         with sqlite3.connect(self.path, timeout=3) as db:
             db.execute('BEGIN IMMEDIATE')
             total = db.execute('SELECT COALESCE(SUM(held),0) FROM calls').fetchone()[0]

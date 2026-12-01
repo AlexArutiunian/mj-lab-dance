@@ -78,8 +78,8 @@ def prepare(sdk):
     res.mkdir(exist_ok=True)
     (res/'g1_npc_network.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-  <base-config cleartextTrafficPermitted="false" />
-  <domain-config cleartextTrafficPermitted="true"><domain>127.0.0.1</domain></domain-config>
+  <!-- The Java client admits only its paired private IPv4 endpoint. -->
+  <base-config cleartextTrafficPermitted="true" />
 </network-security-config>
 ''')
     manifest = sample/'Projects/Android/AndroidManifest.xml'

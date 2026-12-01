@@ -1,5 +1,18 @@
 # Worklog
 
+## 2026-12-01 — voice on .109, wireless Quest transport
+
+- Replaced ADB reverse voice dependency with paired native Wi-Fi HTTP; retained
+  ADB only for APK management/one-time private pairing. Installed new APK and
+  removed old reverse8791. Observed HTTP200 from headset and18 subsequent native
+  polls after installation; no human microphone capture or physical world reset.
+- Kept existing Whisper/Supertonic/qwen38-fable workers on.109, moved NPC brain
+  and gateway there too. Laptop now only SSH transport + signed state relay,
+  measured~12MB and no model/GPU loads. No firewall/admin changes required.
+- Migrated budget history without reset and protected remote key/private IPC
+  identity. APK key scan PASS.81 targeted tests, native build and --check pass.
+  Placement, paths and limitations: handshake/NPC_REMOTE_VOICE_RU.md.
+
 ## 2026-12-01 — fix incomplete NPC selection and hidden Quest errors
 
 - Confirmed user's report was Quest-side; PC telemetry alone did not diagnose it.

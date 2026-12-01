@@ -1,5 +1,14 @@
 # Project status
 
+2026-12-01 remote Quest voice migration: Whisper/Supertonic/LLM and NPC brain+
+paired gateway run on192.168.0.109. Old laptop NPC worker/inference tunnel stopped;
+only SSH byte transport and signed intent relay remain (~12MB total, no GPU).
+Private app pairing excludes project key and desktop-proxy capability. New APK
+installed, reverse8791 removed. Actual headset Wi-Fi HTTP200 plus18 native app
+polls observed against remote gateway. Existing $0.008364434 ledger migrated,
+old laptop accounting disabled for new calls; no added paid requests.81 targeted
+tests, Gradle build and launcher --check pass. Human mic not auto-captured.
+
 2026-12-01 NPC selection correction prepared: replace two-walker allowlist with
 bounded authenticated scene catalog. Register authored physical/visual NPCs by
 body names, excluding desktop/Quest players. Head-target visibility covers
