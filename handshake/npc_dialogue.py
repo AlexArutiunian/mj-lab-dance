@@ -12,6 +12,8 @@ class Persona:
     name: str
     role: str
     greeting: str
+    facts: str = ""
+    observation: dict = None
 
 
 PERSONAS = {
@@ -32,8 +34,18 @@ def register_catalog(catalog):
             or name.startswith(('player', 'desktop', 'quest'))
             or not isinstance(label, str) or not 1 <= len(label) <= 100
             or not isinstance(role, str) or not 1 <= len(role) <= 160):continue
-        if name not in PERSONAS and len(PERSONAS) < 64:
-            PERSONAS[name] = Persona(label, role, f'Привет! Я {label.removesuffix(" — NPC")}. О чём хочешь поговорить?')
+        if name in PERSONAS or len(PERSONAS) < 64:
+            from .npc_identity import identity
+            display,kind,facts,greeting = identity(name,role,row.get('physical'))
+            observation={}
+            live=row.get('observation')
+            if isinstance(live,dict):
+                for key in ('mode','clip','fallen','failed','attempts','cycles','completed','success'):
+                    value=live.get(key)
+                    if isinstance(value,(bool,int)) or isinstance(value,str) and len(value)<=100:
+                        observation[key]=value
+            PERSONAS[name] = Persona(display or label,kind or role,
+                greeting or f'Привет! Я {label.removesuffix(" — NPC")}. О чём хочешь поговорить?',facts,observation)
 
 
 class Conversation:
@@ -133,6 +145,14 @@ class Conversation:
 
 def offline_reply(npc, text):
     lower = text.lower()
+    persona=PERSONAS[npc]
+    if any(w in lower for w in ('умеешь','сальт','трюк','что делаешь','чем занимаешь','кто ты','что ты за','крутишь')):
+        from .npc_identity import identity
+        facts=persona.facts or identity(npc,persona.role)[2]
+        state=persona.observation or {}
+        phase={'flip':'выполняю сальто','return':'возвращаюсь на площадку','rest':'отдыхаю между попытками',
+               'fallen':'упал, выполнение навыка остановлено','blocked':'остановился из-за блокировки'}.get(state.get('mode'))
+        return facts + (' Сейчас '+phase+'.' if phase else '')
     if any(w in lower for w in ('налей', 'напит', 'кофе', 'заказ')):
         return 'Физический навык приготовления и наливания пока не подключён. Могу поговорить или подсказать, что есть в мире.'
     if any(w in lower for w in ('карт', 'район', 'где', 'куда')):

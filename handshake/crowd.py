@@ -157,6 +157,11 @@ class Crowd:
                     actor=players.rows[i];c=actor['controller'];c.viewer_heading=heading;c.viewer_pitch=pitch
                     target,near=candidates(c,self.chat_entities,root_name=actor['prefix']+'pelvis')
                     observers['player_'+str(i+1)]=dict(candidate=target,eligible=near,position=self.data.qpos[c.root_q:c.root_q+3].copy())
+            if time.monotonic()-self.chat.last_send >= .1:
+                from .npc_identity import observations
+                activity=observations(self)
+                for entity in self.chat_catalog:
+                    entity['observation']=activity.get(entity['id'],{})
             self.chat_focus,self.chat_command=self.chat.tick(candidate,eligible,'quest_head' if getattr(self.hero,'viewer_heading',None) is not None else 'torso',observers,catalog=self.chat_catalog)
             if self.chat_command and self.chat_command.get('observer') in observers:
                 self.chat_target_position=observers[self.chat_command['observer']]['position']

@@ -86,10 +86,8 @@ class CloudBrain:
 
     def reply(self, npc, messages):
         persona = PERSONAS[npc]
-        instructions = (f'Ты {persona.name}, {persona.role} в мире роботов G1. Отвечай по-русски кратко, не более трёх предложений. '
-                        'В мире есть спортивный, сервисный и промышленный районы, кафе и склад. '
-                        'Ты можешь только общаться; наливание, заказы и управление физикой не подключены. '
-                        'Не утверждай, что выполнил действие, не придумывай наличие, цены или память о прошлых сессиях.')
+        from .npc_identity import system_prompt
+        instructions = system_prompt(persona)
         body = {'model': MODEL, 'instructions': instructions, 'input': messages,
                 'max_output_tokens': self.max_tokens, 'reasoning': {'effort': 'none'}, 'store': False}
         data = json.dumps(body).encode()

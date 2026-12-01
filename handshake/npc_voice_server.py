@@ -107,10 +107,8 @@ class LocalBackend:
         if not self.llm:
             return offline_reply(npc, messages[-1]['content'])
         persona = PERSONAS[npc]
-        prompt = (f'Ты {persona.name}, {persona.role} в симуляции роботов G1. Отвечай по-русски кратко, 1-3 предложения. '
-                  'В мире спортивный, сервисный и промышленный районы, кафе и склад. '
-                  'Ты можешь только разговаривать. Не утверждай, что выполнил физическое действие: наливание, захват и заказы не подключены. '
-                  'Не придумывай цены и наличие. Не выводи рассуждения, команды, теги think или инструменты.')
+        from .npc_identity import system_prompt
+        prompt = system_prompt(persona)
         body = {'messages': [{'role': 'system', 'content': prompt}] + messages,
                 'max_tokens': 220, 'temperature': .6, 'stream': False,
                 'chat_template_kwargs': {'enable_thinking': False}}
