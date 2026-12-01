@@ -88,6 +88,10 @@ ChannelSetup=Stereo
 
 
 def main():
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--start-streaming',action='store_true',help='Start the configured broadcast; recording remains off')
+    args=parser.parse_args()
     if subprocess.run(['pgrep', '-x', 'obs'], stdout=subprocess.DEVNULL).returncode == 0:
         raise SystemExit('OBS уже открыт. Закрой его перед запуском stream.sh; настройки работающего OBS не изменялись.')
     prepare(Path.home() / '.config/obs-studio')
@@ -124,7 +128,7 @@ def main():
                 raise RuntimeError('Источники OBS не ответили')
         env = os.environ.copy()
         env.setdefault('DISPLAY', ':0')
-        subprocess.run(['obs', '--profile', 'G1 YouTube', '--collection', 'G1 Live', '--scene', SCENES[0][0], '--disable-shutdown-check'], env=env, check=True)
+        subprocess.run(['obs', '--profile', 'G1 YouTube', '--collection', 'G1 Live', '--scene', SCENES[0][0], '--disable-shutdown-check'] + (['--startstreaming'] if args.start_streaming else []), env=env, check=True)
     finally:
         if tunnel is not None:
             tunnel.terminate()
