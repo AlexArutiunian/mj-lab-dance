@@ -43,6 +43,7 @@ def main():
         meta=yaml.safe_load(Path('/home/al/Github/ProtoMotions/data/pretrained_models/motion_tracker/g1-bones-deploy/compiled_models/unified_pipeline.yaml').read_text())
         physical_addresses=[model.joint(name).qposadr[0] for name in meta['robot']['joint_names']]
     import cv2
+    cv2.setNumThreads(1)
     source_frame=None;source_received=0.;heading=0.
     viewer=None
     if not args.headless:
@@ -52,7 +53,7 @@ def main():
     camera=viewer.cam if viewer else mujoco.MjvCamera()
     camera.lookat[:]=[0,0,.85];camera.distance=2.2;camera.azimuth=0;camera.elevation=-10
     begin=time.monotonic();last_sync=0;last_render=0;received=0;last_received=0;report=begin;timings=[]
-    last_packet=0.;tracking_status='WAITING FOR QUEST TRACKING';video_frames=0
+    last_packet=0.;tracking_status='WAITING FOR QUEST TRACKING';video_frames=0;geometric_cache={}
     print(f'Full body ready on {args.input_port}; shared memory {args.shm}',flush=True)
     try:
         while (not viewer or viewer.is_running()) and (not args.seconds or time.monotonic()-begin<args.seconds):
@@ -116,8 +117,12 @@ def main():
                         continue
                     shot=mujoco.MjvCamera();shot.lookat[:]=[0,0,.85]
                     shot.azimuth=heading+orbit.yaw[index];shot.elevation=orbit.pitch[index];shot.distance=orbit.distance[index]
-                    renderer.update_scene(data,camera=shot,scene_option=visual_options)
-                    left=480+index*400;canvas[:,left:left+400]=renderer.render()
+                    key=(last_received,heading,orbit.yaw[index],orbit.pitch[index],orbit.distance[index])
+                    cached=geometric_cache.get(index)
+                    if cached is None or cached[0]!=key:
+                        renderer.update_scene(data,camera=shot,scene_option=visual_options)
+                        cached=(key,renderer.render().copy());geometric_cache[index]=cached
+                    left=480+index*400;canvas[:,left:left+400]=cached[1]
                     cv2.rectangle(canvas,(left+5,8),(left+390,45),(22,22,22),-1)
                     cv2.putText(canvas,'GEOMETRIC TARGET' if args.physics else f'ROBOT VIEW {index+1}',(left+16,35),cv2.FONT_HERSHEY_SIMPLEX,.62,(235,235,235),2,cv2.LINE_AA)
                 try:

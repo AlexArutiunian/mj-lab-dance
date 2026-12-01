@@ -57,7 +57,15 @@ class NeuralPlanner:
         self.seed=int(os.environ.get('G1_PLANNER_SEED','1234') if seed is None else seed)
         if not 0<=self.seed<2**31:raise ValueError('Planner seed must fit nonnegative int32')
         self.device=device or os.environ.get('G1_PLANNER_DEVICE','cpu')
+        self.path=Path(path).resolve()
         self.run_lock=None
+        if self.device=='remote':
+            try:
+                from .remote_planner import shared_remote
+                self.session=shared_remote(str(self.path));self.last_ms=0.;return
+            except Exception as error:
+                print('Remote planner unavailable; using local CUDA: '+str(error),flush=True)
+                self.device='cuda'
         if self.device=='cuda':
             self.session,self.run_lock=_cuda_planner(str(Path(path).resolve()))
             self.last_ms=0.
@@ -78,7 +86,13 @@ class NeuralPlanner:
             allowed_pred_num_tokens=np.array([[1]*6+[0]*5],np.int64),height=np.array([-1],np.float32))
         tick=time.perf_counter()
         lock=getattr(self,'run_lock',None)
-        if lock is None:poses,count=self.session.run(None,feed)
+        if lock is None:
+            try:poses,count=self.session.run(None,feed)
+            except Exception:
+                if self.device!='remote':raise
+                print('Remote planner lost; switching to local CUDA',flush=True)
+                self.device='cuda';self.session,self.run_lock=_cuda_planner(str(self.path))
+                with self.run_lock:poses,count=self.session.run(None,feed)
         else:
             with lock:poses,count=self.session.run(None,feed)
         self.last_ms=(time.perf_counter()-tick)*1000

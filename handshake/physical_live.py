@@ -403,7 +403,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                     crowd=tracker.crowd.status() if getattr(tracker,'crowd',None) else None,
                     autopilot=autopilot.status() if autopilot else dict(enabled=False),operator_age_s=float(now-last_operator_received) if np.isfinite(last_operator_received) else None,
                     mode=mode,paused=paused,carry_mode=carry_mode,fullbody_reference_age_s=float(now-buffer.samples[-1][0]) if buffer.samples else None,quest_upper_age_s=float(now-quest_upper_at) if quest_upper_at>0 else None,wall_time_monotonic=now,head_view=head_view,policy_device=getattr(tracker,'device','cpu'),navigation_mode=navigation.mode if navigation else 0,
-                    planner_ms=navigation.planner.last_ms if navigation else None,
+                    planner_ms=navigation.planner.last_ms if navigation else None,planner_device=navigation.planner.device if navigation else None,
                     planner_calls=navigation.calls if navigation else 0,
                     buffer_delay_s=clock.minimum_delay,effective_delay_s=effective_delay,
                     input_age_s=now-buffer.samples[-1][0] if buffer.samples else None,
@@ -426,6 +426,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
 
 
 def main():
+    cv2.setNumThreads(1)
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--proto',type=Path,default=Path('/home/al/Github/ProtoMotions'))
     p.add_argument('--port',type=int,default=15562);p.add_argument('--delay',type=float,default=.25)
@@ -526,7 +527,7 @@ def main():
             navigation.mode=1;tracker.ready=True
     sys.setswitchinterval(.001)
     worker=threading.Thread(target=control_loop,args=(tracker,args,sock,snapshot,lock,stop,navigation),daemon=True);worker.start()
-    print(f'{args.backend} physics ready; UDP15562, {1/tracker.dt:.0f}Hz {args.policy_device} ONNX, buffer {args.delay*1000:.0f}ms',flush=True)
+    print(f'{args.backend} physics ready; UDP15562, target {1/tracker.dt:.0f}Hz, {args.policy_device} ONNX, buffer {args.delay*1000:.0f}ms',flush=True)
     if skills_server:
         skills_server.start();print('G1 Moves: http://127.0.0.1:8792/ (60 policies; explicit NPC reset)',flush=True)
     if lan:
@@ -607,6 +608,7 @@ def main():
                     if state.get('activity'):
                         areas=state['activity']
                         area_text='Areas active: pause fallback' if areas.get('error') else f"Areas: {areas['active']} active / {areas['paused']} paused"
+                        if areas.get('simulation_distance_m'):area_text+=f" | {areas['simulation_distance_m']:.0f}m"
                         cv2.putText(frame,area_text,(12,109),cv2.FONT_HERSHEY_SIMPLEX,.45,(180,220,220),1,cv2.LINE_AA)
                     writer.write(frame);last_render=now
                 if fpv_due:

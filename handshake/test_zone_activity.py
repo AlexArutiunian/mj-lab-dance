@@ -154,4 +154,40 @@ def test_real_mjv_camera_mailbox_has_independent_position():
     expected=np.mean([c.pos.copy() for c in view.camera],axis=0)
     view.camera[0].pos[:]=0
     np.testing.assert_array_equal(a.hero.zone_camera_views['third'][1],expected)
-    assert len(a.observers())==2
+    assert len(a.observers())==1
+
+
+def test_render_camera_cone_culls_behind_and_wakes_on_turn():
+    import time
+    m,d,a,z=scene();eye=np.array([0.,0.,1.4])
+    a.hero.zone_camera_views={'fpv':(time.monotonic(),eye,np.array([-1.,0,0]))}
+    assert len(a.observers())==1
+    assert not a.in_view(z,eye)
+    a.suspend('ball');a.last_check=d.time
+    a.checked_directions={'fpv':np.array([-1.,0,0])}
+    a.hero.zone_camera_views={'fpv':(time.monotonic(),eye,np.array([1.,0,0]))}
+    assert a.in_view(z,eye)
+    a.update();assert not z.paused
+
+
+def test_secondary_camera_keeps_an_island_visible():
+    import time
+    m,d,a,z=scene();eye=np.array([0.,0.,1.4])
+    a.hero.zone_camera_views={'fpv':(time.monotonic(),eye,np.array([-1.,0,0])),
+                            'third':(time.monotonic(),eye+[0,1,0],np.array([1.,0,0]))}
+    assert a.visible(z,a.observers())
+
+
+def test_explicit_distance_lod_and_second_observer_wakeup(monkeypatch):
+ monkeypatch.setenv('G1_NPC_SIM_DISTANCE','20')
+ m,d,a,z=scene();assert a.simulation_distance==20
+ for _ in range(100):a.update();mujoco.mj_step(m,d)
+ assert z.paused and z.reason=='distant simulation paused'
+ a.observers=lambda:[(np.array([15.,0,1.4]),m.body('pelvis').id)]
+ a.last_check=-np.inf;a.update();assert not z.paused
+
+
+def test_swept_guard_recomputes_after_same_time_velocity_change():
+ m,d,a,z=scene();assert a.isolated(z)
+ d.qvel[0]=1000.;mujoco.mj_forward(m,d)
+ assert not a.isolated(z)

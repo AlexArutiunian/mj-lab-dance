@@ -90,7 +90,9 @@ class ExtraCrowd:
             home[:2]=r.xy;home[3:7]=[np.cos(r.yaw/2),0,0,np.sin(r.yaw/2)]
             self.rows.append(dict(resident=r,controller=controller,home=home,waypoint=1,fallen=False))
         self.own_roots=np.array([row['controller'].root_q for row in self.rows])
-        self.group=CpuPolicyGroup([row['controller'] for row in self.rows])
+        self.activity=None
+        for row in self.rows:row['activity_zone']='north_patrols' if row['resident'].xy[1]>=100 else 'extra_local_patrols'
+        self.groups={name:CpuPolicyGroup([row['controller'] for row in self.rows if row['activity_zone']==name]) for name in {row['activity_zone'] for row in self.rows}}
         from .acrobat_npcs import AcrobatCrowd
         self.acrobats=AcrobatCrowd(model,data)
         self.stunt=self.acrobats.rows[0]['flip']
@@ -101,15 +103,17 @@ class ExtraCrowd:
         for row in self.rows:
             c=row['controller'];self.data.qpos[c.root_q:c.root_q+7]=row['home'];self.data.qvel[c.root_v:c.root_v+6]=0
             c.reset();row['waypoint']=1;row['fallen']=False
-        self.group.sync()
+        for group in self.groups.values():group.sync()
     def prepare(self,t):
         self.acrobats.prepare(t)
         positions=self.data.qpos[self.free_roots[:,None]+np.array([0,1])]
         own_positions=self.data.qpos[self.own_roots[:,None]+np.array([0,1])]
         distance_squared=np.sum((own_positions[:,None,:]-positions[None,:,:])**2,axis=-1)
         near=np.any((distance_squared<1.2**2)&(self.own_roots[:,None]!=self.free_roots[None,:]),axis=1)
-        requests=[]
+        requests={}
         for index,row in enumerate(self.rows):
+            zone=row["activity_zone"]
+            if self.activity is not None and not self.activity.active(zone):continue
             c=row['controller'];r=row['resident'];q=self.data.qpos[c.root_q:c.root_q+7]
             row['fallen']=bool(q[2]<(.65 if r.robot=='h1' else .16))
             goal=np.asarray(r.route[row['waypoint']]);delta=goal-q[:2]
@@ -118,12 +122,14 @@ class ExtraCrowd:
             error=np.arctan2(np.sin(np.arctan2(delta[1],delta[0])-yaw),np.cos(np.arctan2(delta[1],delta[0])-yaw))
             speed=r.speed if abs(error)<.5 else 0.
             if row['fallen'] or near[index]:speed=0.
-            requests.append((c,[speed,0,float(np.clip(error,-.3,.3))]))
-        prepare_batch(requests,t)
-        self.group.sync([not row['fallen'] for row in self.rows])
+            requests.setdefault(zone,[]).append((c,[speed,0,float(np.clip(error,-.3,.3))]))
+        for zone,values in requests.items():
+            prepare_batch(values,self.activity.clock(zone,t) if self.activity is not None else t)
+            self.groups[zone].sync([not row['fallen'] for row in self.rows if row['activity_zone']==zone])
     def apply(self):
         self.acrobats.apply()
-        self.group.apply()
+        for zone,group in self.groups.items():
+            if self.activity is None or self.activity.active(zone):group.apply()
     def status(self):
         walkers=[dict(name=row['resident'].name,robot=row['resident'].robot,physical=True,policy_device='cpu',fallen=row['fallen'],xy=self.data.qpos[row['controller'].root_q:row['controller'].root_q+2].tolist()) for row in self.rows]
         return walkers+self.acrobats.status()

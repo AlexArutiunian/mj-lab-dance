@@ -70,8 +70,11 @@ def worker(config):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--window',type=float,default=15)
+    parser.add_argument('--planner',choices=['cuda','remote'],default='cuda')
+    parser.add_argument('--physics-dt',type=float,choices=[.004,.005],default=.004)
     parser.add_argument('--warmup',type=float,default=5)
     parser.add_argument('--host',default='10.42.0.119')
+    parser.add_argument('--spawn',type=float,nargs=3,default=[0.,-4.,1.57079632679])
     parser.add_argument('--only',default='',help='Comma separated stage numbers, e.g. 3,8,11')
     parser.add_argument('--zones',action='store_true',help='Enable validated venue activity, baseline default is off')
     parser.add_argument('--worker',help=argparse.SUPPRESS)
@@ -81,15 +84,15 @@ def main():
     lock=open('/tmp/g1-quest-session.lock','w');fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     if args.window<5:raise ValueError('Measurement window must be >=5s')
     out=ROOT/'handshake_runs/world_stages'/time.strftime('%Y%m%d-%H%M%S');out.mkdir(parents=True)
-    env=os.environ.copy();env.update(MUJOCO_GL='egl',G1_PLANNER_DEVICE='cuda',G1_NPC_CHAT='0',G1_SONIC_CUDA_GRAPH='0',OMP_NUM_THREADS='1',MKL_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1')
+    env=os.environ.copy();env.update(MUJOCO_GL='egl',G1_PLANNER_DEVICE=args.planner,G1_NPC_CHAT='0',G1_SONIC_CUDA_GRAPH='0',OMP_NUM_THREADS='1',MKL_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1')
     selected=stages()
     if args.only:
         wanted={int(x) for x in args.only.split(',')};selected=[r for i,r in enumerate(selected,1) if i in wanted]
     if not selected:raise ValueError('No stages selected')
     revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
     (out/'manifest.json').write_text(json.dumps(dict(stages=selected,window=args.window,warmup=args.warmup,host=args.host,
-        physics_dt=.004,control_dt=.02,device='cuda',planner_random_seed=int(os.environ.get('G1_PLANNER_SEED','1234')),
-        quest_streams=2,stream_resolution=[1280,720],stream_fps=25,jpeg_quality=78,
+        physics_dt=args.physics_dt,control_dt=.02,device='cuda',planner_device=args.planner,planner_random_seed=int(os.environ.get('G1_PLANNER_SEED','1234')),
+        spawn=args.spawn,simulation_distance_m=float(os.environ.get('G1_NPC_SIM_DISTANCE','0')),quest_streams=2,stream_resolution=[1280,720],stream_fps=25,jpeg_quality=78,
         desktop_clients='synthetic leases, independent server-rendered FPV; no browser decoding',
         npc_chat=False,pose_capture=False,zone_activity=args.zones,git_revision=revision),indent=2))
     sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);streams=[];world=None;files=[];results=[]
@@ -107,7 +110,7 @@ def main():
             name=config['name'];print('START '+name,flush=True)
             stage_env=env.copy();stage_env.update(G1_ZONE_ACTIVITY='1' if args.zones else '0',G1_EXTRA_NPCS=str(int(config['extra'])),G1_MICRODUCK=str(int(config['micro'])),G1_MOVES_NPCS=str(int(config['moves'])),G1_HUSKY_NPC=str(int(config['husky'])),G1_OMNIXTREME_NPC='0',G1_NPC_POPULATION='compact',G1_DESKTOP_PLAYERS=str(config['players']))
             status=out/(name+'_state.json')
-            cmd=[sys.executable,'-u','-m','handshake.check_world_stages','--worker',json.dumps(config),'--','--backend','sonic','--navigation','--physics-dt','.004','--policy-device','cuda','--fpv','--render-fps','25','--fpv-fps','25','--spawn','0','-4','1.57079632679','--control-port','15563','--status-file',str(status)]
+            cmd=[sys.executable,'-u','-m','handshake.check_world_stages','--worker',json.dumps(config),'--','--backend','sonic','--navigation','--physics-dt',str(args.physics_dt),'--policy-device','cuda','--fpv','--render-fps','25','--fpv-fps','25','--spawn',*map(str,args.spawn),'--control-port','15563','--status-file',str(status)]
             if config['scene']!='floor':cmd+=['--scene',str(SCENE)]
             if config['scene']=='city':cmd+=['--district','--second-house']
             if config['roles']:cmd+=['--crowd']

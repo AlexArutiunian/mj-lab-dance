@@ -36,3 +36,28 @@ def test_seed_matches_upstream_default_and_is_per_planner(monkeypatch):
                 instance.generate(np.zeros((4,36)),2.8,[1,0,0],0.,3)
                 assert net.run.call_args.args[1]['random_seed'].item()==expected
     finally:_cuda_planner.cache_clear()
+
+
+def test_remote_initialization_failure_uses_shared_local_cuda():
+    _cuda_planner.cache_clear()
+    try:
+        net=MagicMock()
+        with patch('handshake.remote_planner.shared_remote',side_effect=ConnectionError('offline')),patch('handshake.ort_runtime.session',return_value=net):
+            planner=NeuralPlanner('/tmp/planner-test.onnx',device='remote')
+            assert planner.device=='cuda' and planner.session is net
+    finally:_cuda_planner.cache_clear()
+
+
+def test_remote_disconnect_retries_same_input_on_cuda():
+    import numpy as np
+    _cuda_planner.cache_clear()
+    try:
+        remote=MagicMock();remote.run.side_effect=ConnectionError('disconnected')
+        local=MagicMock();local.run.return_value=(np.zeros((1,4,36),np.float32),np.array(4))
+        with patch('handshake.remote_planner.shared_remote',return_value=remote),patch('handshake.ort_runtime.session',return_value=local):
+            planner=NeuralPlanner('/tmp/planner-test.onnx',device='remote')
+            planner.generate(np.zeros((4,36)),.4,[1,0,0],0.,1)
+            assert planner.device=='cuda'
+            for key,expected in remote.run.call_args.args[1].items():
+                np.testing.assert_array_equal(local.run.call_args.args[1][key],expected)
+    finally:_cuda_planner.cache_clear()

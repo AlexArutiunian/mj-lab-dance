@@ -173,6 +173,9 @@ class Crowd:
         positions=[self.data.qpos[:2]]+[self.data.qpos[row['controller'].root_q:row['controller'].root_q+2] for row in self.walkers]
         if self.extra is not None:positions += [self.data.qpos[row['controller'].root_q:row['controller'].root_q+2] for row in self.extra.rows]
         for index,row in enumerate(self.walkers):
+            zone=row.get('activity_zone')
+            if self.activity is not None and zone and not self.activity.active(zone):continue
+            local_t=self.activity.clock(zone,t) if self.activity is not None and zone else t
             c=row['controller'];r=row['resident'];nav=row['nav'];q=np.r_[self.data.qpos[c.root_q:c.root_q+7],self.data.qpos[c.body_q]]
             row['distance']+=float(np.linalg.norm(q[:2]-row['previous_xy']));row['previous_xy']=q[:2].copy()
             if not np.isfinite(q).all():raise FloatingPointError('Nonfinite NPC '+r.name)
@@ -187,17 +190,17 @@ class Crowd:
             # Yield to the player and to neighbours. No pushing with applied forces.
             near=any(np.linalg.norm(q[:2]-p)<(1.6 if j==0 else 1.25) for j,p in enumerate(positions) if j!=index+1)
             if near or row['fallen']:speed=0
-            nav.set_command([speed,0,np.clip(1.3*error,-.45,.45)],t)
+            nav.set_command([speed,0,np.clip(1.3*error,-.45,.45)],local_t)
             if self.chat is not None and self.chat_focus==r.name and r.role=='walk' and not row['fallen']:
                 from .npc_attention import turn_command
-                nav.set_command(turn_command(q,self.chat_target_position,yaw),t)
-            nav.tick(q,t,t,c.dt)
+                nav.set_command(turn_command(q,self.chat_target_position,yaw),local_t)
+            nav.tick(q,local_t,local_t,c.dt)
             reference=nav
             if self.chat is not None:
                 reference=row['chat_reference']
                 speaking=bool(r.role=='walk' and self.chat_command and self.chat_command.get('npc')==r.name and self.chat_command.get('state')=='SPEAKING')
-                reference.set_state(speaking,t)
-            row['target']=c.compute_control(reference,t,infer=(self.tick+index)%2==0)
+                reference.set_state(speaking,local_t)
+            row['target']=c.compute_control(reference,local_t,infer=(self.tick+index)%2==0)
         self.tick+=1
         self.timings.append((time.perf_counter()-tick)*1000)
     def apply(self):
@@ -208,6 +211,8 @@ class Crowd:
         if self.husky is not None:self.husky.apply()
         if self.omni is not None:self.omni.apply()
         for row in self.walkers:
+            zone=row.get('activity_zone')
+            if self.activity is not None and zone and not self.activity.active(zone):continue
             c=row['controller']
             self.data.ctrl[c.body_a]=np.clip((row['target']-self.data.qpos[c.body_q])*c.kp-self.data.qvel[c.body_v]*c.kd,-c.effort,c.effort)
     def activity_status(self):
@@ -217,7 +222,7 @@ class Crowd:
     def status(self):
         return dict(activity=self.activity_status(),extra_residents=(self.extra.status() if self.extra else [])+(self.microduck.status() if self.microduck else [])+(self.moves.status() if self.moves else [])+(self.husky.status() if self.husky else [])+(self.omni.status() if self.omni else []),physical_boxers=len(self.boxing.rows),boxing_contact_steps=self.boxing.contact_steps,boxing_contact_duration_s=self.boxing.contact_steps*self.model.opt.timestep,boxing_peak_contact_n=self.boxing.peak_contact_n,boxers=[dict(name=r["resident"].name,fallen=r["fallen"],root_z=float(self.data.qpos[r["root_q"]+2])) for r in self.boxing.rows],physical_neighbours=len(self.walkers),motion_performers=len(self.performers),
                     update_median_ms=float(np.median(self.timings)) if self.timings else None,
-                    residents=[dict(name=row['resident'].name,role=row['resident'].role,fallen=row['fallen'],travel_m=row['distance'],completed_legs=row['legs'],xy=self.data.qpos[row['controller'].root_q:row['controller'].root_q+2].tolist()) for row in self.walkers])
+                    residents=[dict(name=row['resident'].name,role=row['resident'].role,policy_device=row['controller'].device,fallen=row['fallen'],travel_m=row['distance'],completed_legs=row['legs'],xy=self.data.qpos[row['controller'].root_q:row['controller'].root_q+2].tolist()) for row in self.walkers])
     def close(self):
         if self.moves is not None:self.moves.close()
         if self.chat is not None:self.chat.close()

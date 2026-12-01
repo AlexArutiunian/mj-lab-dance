@@ -31,6 +31,7 @@ def fit_frame(frame,width,height):
 
 
 def main():
+    cv2.setNumThreads(1)
     parser=argparse.ArgumentParser();parser.add_argument('--host',required=True)
     parser.add_argument('--port',type=int,default=10082)
     parser.add_argument('--width',type=int,default=1280)

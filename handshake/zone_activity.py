@@ -13,7 +13,7 @@ import numpy as np
 def publish_camera(hero,name,scene):
     """Immutable render-to-physics mailbox; never touch physical mjData."""
     position=np.mean([camera.pos.copy() for camera in scene.camera],axis=0)
-    hero.zone_camera_views={**getattr(hero,'zone_camera_views',{}),name:(time.monotonic(),position)}
+    hero.zone_camera_views={**getattr(hero,'zone_camera_views',{}),name:(time.monotonic(),position,np.mean([camera.forward.copy() for camera in scene.camera],axis=0))}
 
 
 def sync_sleep(model,data):
@@ -60,11 +60,16 @@ class Activity:
         self.hero=hero;self.m=hero.model;self.d=hero.data
         if not (self.m.opt.enableflags & int(mujoco.mjtEnableBit.mjENBL_SLEEP)):
             raise RuntimeError('Model must enable sleep before mjData creation')
+        import os
+        self.simulation_distance=float(os.environ.get('G1_NPC_SIM_DISTANCE','0'))
+        if self.simulation_distance and self.simulation_distance<far:raise ValueError('NPC simulation distance must be zero or >= far wake radius')
         self.near=near;self.far=far;self.hidden_delay=hidden_delay
         self.zones={};self.aliases={};self.last_check=-np.inf;self.error=None;self.check_ms=0.
         self.dynamic=np.flatnonzero(self.m.body_treeid>=0)
         self.geom_tree=self.m.body_treeid[self.m.geom_bodyid]
         self.collision=(self.m.geom_contype!=0)|(self.m.geom_conaffinity!=0)
+        self.dynamic_collision=np.flatnonzero(self.collision & (self.geom_tree>=0))
+        self._sweep_time=None
     def add(self,name,prefixes):
         m=self.m
         bodies=np.array([i for i in range(m.nbody) if m.body(i).name.startswith(tuple(prefixes))],int)
@@ -131,7 +136,7 @@ class Activity:
         z.offset+=float(d.time)-z.since;z.paused=False;z.wakes+=1;z.snapshot=None
         m.tree_sleep_policy[z.trees]=z.policy
         d.tree_asleep[z.trees]=-(1+mujoco.mjMINAWAKE)
-        sync_sleep(m,d);mujoco.mj_forward(m,d)
+        sync_sleep(m,d);mujoco.mj_forward(m,d);self._sweep_time=None
     def reset(self):
         self.error=None;self.last_check=-np.inf
         for name,z in self.zones.items():
@@ -141,13 +146,28 @@ class Activity:
         # Bounding spheres enclose the complete robot, not only its root.
         r=self.m.geom_rbound[z.geoms,None];p=self.d.geom_xpos[z.geoms]
         return np.min(p-r,axis=0),np.max(p+r,axis=0)
+    def in_view(self,z,eye):
+        # Enclosing sphere and a conservative 160-degree cone. Actual rendered
+        # camera FOV is narrower; the extra margin allows head-turn wakeup.
+        records=getattr(self.hero,'zone_camera_views',{})
+        for record in records.values():
+            if len(record)<3 or not np.array_equal(record[1],eye):continue
+            direction=np.asarray(record[2],float);norm=np.linalg.norm(direction)
+            if norm<1e-8:return True
+            lo,hi=self.bounds(z);delta=(lo+hi)/2-eye
+            distance=np.linalg.norm(delta);radius=np.linalg.norm(hi-lo)/2
+            if distance<=radius:return True
+            cosine=np.clip(np.dot(delta,direction)/(distance*norm),-1,1)
+            return np.arccos(cosine)<=np.deg2rad(80)+np.arcsin(min(1.,radius/distance))
+        return True
     def observers(self):
         h=self.hero;now=time.monotonic();views=getattr(h,'zone_camera_views',{})
         def camera(name):
             record=views.get(name)
             return record[1].copy() if record is not None and now-record[0]<.5 else None
         root=self.m.body('pelvis').id;q=getattr(h,'root_q',0)
-        result=[(self.d.qpos[q:q+3]+[0,0,.55],root)]
+        result=[]
+        if not any(camera(name) is not None for name in ('third','fpv')):result.append((self.d.qpos[q:q+3]+[0,0,.55],root))
         for name in ('third','fpv'):
             position=camera(name)
             if position is not None:result.append((position,root))
@@ -155,9 +175,8 @@ class Activity:
         if players:
             for i,_,_,_ in players.lobby.views():
                 row=players.rows[i];c=row['controller'];body=self.m.body(row['prefix']+'pelvis').id
-                result.append((self.d.qpos[c.root_q:c.root_q+3]+[0,0,.55],body))
                 position=camera('player_'+str(i+1))
-                if position is not None:result.append((position,body))
+                result.append((position if position is not None else self.d.qpos[c.root_q:c.root_q+3]+[0,0,.55],body))
         return result
     def visible(self,z,observers):
         from .npc_attention import visible
@@ -166,7 +185,7 @@ class Activity:
         # Also sample visual geometry centres so windows/doors are conservative.
         points.extend(self.d.geom_xpos[g] for g in z.geoms if self.m.geom_group[g] in (1,2))
         bodies=frozenset(map(int,z.bodies))
-        return any(visible(self.m,self.d,eye,p,root,bodies) for eye,root in observers for p in points)
+        return any(visible(self.m,self.d,eye,p,root,bodies) for eye,root in observers if self.in_view(z,eye) for p in points)
     def isolated(self,z):
         m=self.m;d=self.d;lo,hi=self.bounds(z)
         # An exterior moving body, even another NPC or a thrown prop, keeps the
@@ -174,16 +193,24 @@ class Activity:
         other=z.other
         if len(other):
             p=d.geom_xpos[other];r=m.geom_rbound[other]
-            body=m.geom_bodyid[other]
-            omega=d.cvel[body,:3]
-            velocity=d.cvel[body,3:]+np.cross(omega,p-d.subtree_com[m.body_rootid[body]])
-            speed=np.linalg.norm(velocity,axis=1)+np.linalg.norm(omega,axis=1)*r
+            if not getattr(self,'_sweep_in_update',False) or self._sweep_time!=d.time:
+                geoms=self.dynamic_collision;body=m.geom_bodyid[geoms];omega=d.cvel[body,:3]
+                velocity=d.cvel[body,3:]+np.cross(omega,d.geom_xpos[geoms]-d.subtree_com[m.body_rootid[body]])
+                self._sweep_speed=np.zeros(m.ngeom)
+                self._sweep_speed[geoms]=np.linalg.norm(velocity,axis=1)+np.linalg.norm(omega,axis=1)*m.geom_rbound[geoms]
+                self._sweep_time=d.time
+            speed=self._sweep_speed[other]
             margin=2.+.04*speed
             dist=np.linalg.norm(np.maximum(np.maximum(lo-p,p-hi),0),axis=1)-r
             if np.any(dist<margin):return False
         return True
     def update(self):
+        self._sweep_in_update=True
+        try:return self._update()
+        finally:self._sweep_in_update=False
+    def _update(self):
         if self.error:return
+        self._sweep_time=None
         begin=time.perf_counter();now=float(self.d.time)
         # Detect external perturbation/reset without ever overwriting new qpos.
         for name,z in self.zones.items():
@@ -204,26 +231,35 @@ class Activity:
             distance=min(np.linalg.norm(np.maximum(np.maximum(lo-eye,eye-hi),0)[:2]) for eye,_ in observers)
             if distance<self.near or not self.isolated(z) or now<z.hold_until:
                 self.wake(name,'proximity/contact guard')
-        if now-self.last_check<.25:return
+        # Large camera turns must wake a newly visible island on the next
+        # physics tick, rather than waiting for the normal 4 Hz occlusion scan.
+        directions={name:np.asarray(record[2],float) for name,record in getattr(self.hero,'zone_camera_views',{}).items() if len(record)>=3}
+        previous=getattr(self,'checked_directions',{})
+        turned=any(name not in previous or np.dot(v,previous[name])<.985*np.linalg.norm(v)*np.linalg.norm(previous[name]) for name,v in directions.items())
+        if now-self.last_check<.25 and not turned:return
+        self.checked_directions={k:v.copy() for k,v in directions.items()}
         self.last_check=now
         for name,z in self.zones.items():
             lo,hi=self.bounds(z)
             distance=min(np.linalg.norm(np.maximum(np.maximum(lo-eye,eye-hi),0)[:2]) for eye,_ in observers)
             if not z.paused and (distance<self.far or not self.isolated(z) or now<z.hold_until):
                 z.hidden_since=None;continue
-            if self.visible(z,observers):self.wake(name,'visible from player cameras');continue
+            distant=bool(self.simulation_distance and distance>self.simulation_distance)
+            if not distant and self.visible(z,observers):self.wake(name,'visible from player cameras');continue
             if z.paused:continue
             if distance<self.far or not self.isolated(z) or now<z.hold_until:z.hidden_since=None;continue
             if z.hidden_since is None:z.hidden_since=now
-            elif now-z.hidden_since>=self.hidden_delay:self.suspend(name)
+            elif now-z.hidden_since>=self.hidden_delay:
+                self.suspend(name)
+                if distant and z.paused:z.reason='distant simulation paused'
         self.check_ms=(time.perf_counter()-begin)*1000
     def status(self):
-        return dict(active=sum(not z.paused for z in self.zones.values()),paused=sum(z.paused for z in self.zones.values()),error=self.error,
+        return dict(simulation_distance_m=self.simulation_distance,active=sum(not z.paused for z in self.zones.values()),paused=sum(z.paused for z in self.zones.values()),error=self.error,
                     zones=[dict(name=z.name,paused=z.paused,reason=z.reason,local_time=self.clock(z.name,self.d.time),pauses=z.pauses,wakes=z.wakes) for z in self.zones.values()])
 
 
 def attach_activity(crowd):
-    """Only venue groups are pausable; street patrols remain fully simulated."""
+    """Pause isolated venues and qualified SONIC patrols outside all views."""
     import os
     if os.environ.get('G1_ZONE_ACTIVITY','0')!='1':return None
     a=Activity(crowd.hero)
@@ -231,6 +267,7 @@ def attach_activity(crowd):
     gym=['npc_'+r['resident'].name+'_' for r in crowd.boxing.rows]
     if crowd.moves is not None:gym += ['npc_'+c.name+'_' for c in crowd.moves.rows if c.name=='moves_gym']
     if gym:
+        if any(crowd.model.body(i).name=='gym_bag' for i in range(crowd.model.nbody)):gym.append('gym_bag')
         a.add('gym',gym)
         if crowd.boxing.rows:bindings.append(('boxing','gym',crowd.boxing))
     if crowd.moves is not None:
@@ -246,6 +283,16 @@ def attach_activity(crowd):
     if crowd.husky is not None:
         from .husky_npc import PREFIX
         a.add('skate_park',[PREFIX]);bindings.append(('husky_skater','skate_park',crowd.husky))
+    regional={}
+    for row in crowd.walkers:
+        name='north_patrols' if row['resident'].xy[1]>=100 else 'patrol_'+row['resident'].name
+        regional.setdefault(name,[]).append('npc_'+row['resident'].name+'_')
+        row['activity_zone']=name
+    if crowd.extra is not None:
+        for name in crowd.extra.groups:
+            regional.setdefault(name,[]).extend('npc_'+row['resident'].name+'_' for row in crowd.extra.rows if row['activity_zone']==name)
+    for name,prefixes in regional.items():a.add(name,prefixes)
+    if crowd.extra is not None:crowd.extra.activity=a
     # OmniXtreme remains active until its own pause/resume qualification.
     for actor,zone,owner in bindings:a.bind(actor,zone,owner)
     if crowd.moves is not None:crowd.moves.activity=a
