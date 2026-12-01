@@ -506,3 +506,15 @@ camera and all other worker failures remain fatal. Existing Quest controls
 and fullbody renderer continue running. Current arms need camera fusion,
 so no Quest-only arms claim. Five focused tests pass, camera-off --check
 passes. No live Quest/GPU start.
+
+2026-12-01 owner reported empty sites, camera occlusion and illegible signs.
+Clarified planned reserves remain unfinished intentionally. Camera ray mask
+previously only house groups3/4, missing district group1. Added environment
+ray probes at center/edges, skip hero tree without changing shared model,
+exclude nonphysical sign planes group2, allow <.4m in tight spaces. Seven
+world/camera tests pass incl close-wall, district wall and frame-edge cases.
+Thin box texture mapping replaced with two bounded textured planes; larger
+bold Russian lettering, emissive contrast. Front/back images inspected,
+upright and nonmirrored. CPU check_district_layout:15 paths,500 steps,0
+warnings,7916geoms. No live process/Quest restarted. Core scene/crowd/assets
+suite15 tests pass. Physical policy parameters unchanged.

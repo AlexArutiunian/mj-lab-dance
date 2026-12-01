@@ -58,19 +58,9 @@ def add_district(spec,scene_path):
     def solid(name,pos,size,color=(.72,.71,.66,1)):
         return world.add_geom(name=name,type=mujoco.mjtGeom.mjGEOM_BOX,pos=pos,size=size,rgba=color,group=1,contype=1,conaffinity=15)
     def label(name,text,pos,yaw=0):
-        from PIL import Image,ImageDraw,ImageFont
-        p=ROOT/'signs';p.mkdir(exist_ok=True);path=p/(name+'.png')
-        image=Image.new('RGB',(768,192),(25,39,44));draw=ImageDraw.Draw(image)
-        font_size=52
-        font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',font_size)
-        while draw.textbbox((0,0),text,font=font)[2]>720 and font_size>22:
-            font_size-=2; font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',font_size)
-        draw.text((384,96),text,font=font,anchor='mm',fill=(240,225,187));image.save(path)
-        spec.add_texture(name=name+'_tex',type=mujoco.mjtTexture.mjTEXTURE_2D,file=str(path))
-        mat=spec.add_material(name=name+'_mat');mat.textures[1]=name+'_tex'
-        # Front of a box sign faces +X; rotate to the requested street heading.
-        g=world.add_geom(name=name+'_sign',type=mujoco.mjtGeom.mjGEOM_BOX,pos=pos,size=[.025,1.15,.29],material=name+'_mat',group=2,contype=0,conaffinity=0)
-        g.quat=[np.cos(yaw/2),0,0,np.sin(yaw/2)]
+        from .world_signs import add_sign
+        half=(1.15,.29) if name in ('restaurant_pull','restaurant_push') else (2.4,.6)
+        return add_sign(spec,name,text,pos,ROOT/'signs',yaw=yaw,half=half)
     # Extend the existing street with unobstructed sidewalks and crosswalks.
     for name,x,width,color in [('road',0,2,(.12,.14,.16,1)),('walk_e',3.4,1.3,(.57,.56,.52,1)),('walk_w',-4,1.7,(.57,.56,.52,1))]:
         world.add_geom(name='district_'+name,type=mujoco.mjtGeom.mjGEOM_BOX,pos=[x,(ROAD_START+ROAD_END)/2,.004],size=[width,(ROAD_END-ROAD_START)/2,.001],rgba=color,group=2,contype=0,conaffinity=0)
@@ -101,7 +91,7 @@ def add_district(spec,scene_path):
     solid('restaurant_door_transom',[-8,4,2.32],[.09,.675,.247])
     label('restaurant_pull','PULL / НА СЕБЯ',[-7.85,4,2.33])
     label('restaurant_push','PUSH / ОТ СЕБЯ',[-8.15,4,2.33],np.pi)
-    label('restaurant','CAFE / BAR',[-7.85,4,3.2])
+    label('restaurant','КАФЕ / БАР',[-7.85,4,3.2])
     # Three sourced counter modules, lowered to a reachable 0.98m service height.
     for i,y in enumerate([1.8,3.4,5.]):attach('bar-counter',f'bar{i}',[-17.3,y,0],np.pi/2,scale=(1,1,.8))
     for i,y in enumerate([1.8,5.]):attach('bar-stool',f'stool{i}',[-15.7,y,0])
@@ -112,7 +102,7 @@ def add_district(spec,scene_path):
     attach('sliding-door','hall_sliding',[-8,21,0],np.pi/2,scale=(2.1,1,1.1))
     attach('entrance-turnstile','hall_turnstile',[-8,27,0],np.pi/2,scale=(1.25,1,1))
     attach('revolving-door','hall_revolving',[-8,33,0],np.pi/2,scale=(1.4,1.4,1))
-    label('hall','ACCESS / MECHANISMS',[-7.85,27,3.2])
+    label('hall','ВХОДНОЙ ЗАЛ',[-7.85,27,3.2])
     # Different handedness via a half-turn, both full inward/outward travel.
     for i,y in enumerate([23.5,30]):attach('door',f'hall_swing{i}',[-16,y,0],np.pi/2+i*np.pi,scale=(1.2,1,1.1))
     next(j for j in spec.joints if j.name=='hall_swing0_leaf_joint').range=[0,1.8]
@@ -120,7 +110,7 @@ def add_district(spec,scene_path):
     attach('saloon-doors','hall_saloon',[-18,27,0],np.pi/2)
     room('workshop',VENUES['workshop']['center'],VENUES['workshop']['half'],VENUES['workshop']['openings'])
     attach('saloon-doors','workshop_entry',[-8,48,0],np.pi/2)
-    label('workshop','WORKSHOP',[-7.85,48,3.2])
+    label('workshop','МАСТЕРСКАЯ',[-7.85,48,3.2])
     for i,y in enumerate([45,48,51]):attach('workbench',f'bench{i}',[-18,y,0],np.pi/2)
     attach('industrial-control-panel','control_panel',[-15,52,0])
     attach('electrical-cabinet','electrical',[-18,52,0])
@@ -130,14 +120,14 @@ def add_district(spec,scene_path):
     # Accessible 1:10 platform ramp. The walking policy is not claimed to handle it.
     ramp=solid('platform_ramp',[-12.8,63.5,.55],[1.5,5.53,.06],(.48,.47,.43,1));angle=np.arctan(.1)
     ramp.quat=[np.cos(angle/2),np.sin(angle/2),0,0]
-    label('station','FREIGHT / SLIDING DOORS',[-11.1,76,3.2])
+    label('station','СТАНЦИЯ / ПОГРУЗКА',[-11.1,76,3.2])
     # Continuous flat paths from the street to each venue.
     for i,y in enumerate([4,21,27,33,48]):
         world.add_geom(name=f'venue_path{i}',type=mujoco.mjtGeom.mjGEOM_BOX,pos=[-6,y,.006],size=[2,1,.001],rgba=[.56,.55,.5,1],group=2,contype=0,conaffinity=0)
     # Open-roof annexes share the existing sourced building materials.
     for key in ['gym','dance_studio']:
         z=VENUES[key];room(key,z['center'],z['half'],z['openings'])
-        label(key,'BOXING / TRAINING' if key=='gym' else 'DANCE STUDIO',[-7.85,z['center'][1],3.2])
+        label(key,'СПОРТЗАЛ / БОКС' if key=='gym' else 'ТАНЦЕВАЛЬНАЯ СТУДИЯ',[-7.85,z['center'][1],3.2])
         solid(key+'_path',[-6,z['center'][1],-.015],[2,1.5,.015],(.56,.55,.5,1))
     # Ground-level ring: open east gate, no inaccessible raised stage.
     mat=solid('ring_mat',[-15,-12,.008],[2.5,2.5,.008],(.13,.22,.34,1));mat.contype=0;mat.conaffinity=0
@@ -178,7 +168,7 @@ def add_district(spec,scene_path):
         solid('district_post_'+key,[6.5,y,1.1],[.045,.045,1.1],(.3,.34,.36,1))
     for key,z in RESERVES.items():
         x,y=z['center'];side=1 if x<0 else -1
-        label('planned_label_'+key,'ПЛАН / '+z['title'],[x+side*z['half'][0],y,1.2],0 if side==1 else np.pi)
+        label('planned_label_'+key,'ПЛАН\n'+z['title'],[x+side*z['half'][0],y,1.2],0 if side==1 else np.pi)
     return info
 
 

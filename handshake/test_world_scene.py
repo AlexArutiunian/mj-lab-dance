@@ -44,7 +44,7 @@ def test_follow_camera_stops_before_wall():
     data=mujoco.MjData(model);mujoco.mj_forward(model,data)
     camera=mujoco.MjvCamera();camera.lookat[:]=[0,0,1];camera.distance=3
     scene=mujoco.MjvScene(model,maxgeom=10)
-    scene.camera[0].pos[:]=[3,0,1]
+    for c in scene.camera:c.pos[:]=[3,0,1]
     assert keep_camera_inside_room(model,data,camera,scene)
     assert .4<camera.distance<.9
 
@@ -73,3 +73,47 @@ def test_third_person_target_follows_robot_up_platform():
     mujoco.mj_forward(model,data);follow_torso_camera(camera,model,data)
     np.testing.assert_allclose(camera.lookat-original,[4,3,1.5])
     assert camera.distance==2.7
+
+
+def test_follow_camera_clips_district_walls_and_ignores_hero_subtree():
+    from .world_scene import keep_camera_inside_room
+    model=mujoco.MjModel.from_xml_string('''<mujoco><worldbody>
+      <body name="pelvis" pos="0 0 1"><geom type="sphere" size=".2" group="1"/>
+        <body name="arm" pos=".35 0 0"><geom type="sphere" size=".1" group="1"/></body>
+      </body><geom type="box" pos="1 0 1" size=".1 2 1" group="1"/>
+    </worldbody></mujoco>''')
+    data=mujoco.MjData(model);mujoco.mj_forward(model,data)
+    camera=mujoco.MjvCamera();camera.lookat[:]=[0,0,1];camera.distance=3
+    scene=mujoco.MjvScene(model,maxgeom=10)
+    for c in scene.camera:c.pos[:]=[3,0,1]
+    assert keep_camera_inside_room(model,data,camera,scene)
+    np.testing.assert_allclose(camera.distance,.78,atol=1e-6)
+
+
+def test_follow_camera_can_shorten_below_old_minimum_near_wall():
+    from .world_scene import keep_camera_inside_room
+    model=mujoco.MjModel.from_xml_string('''<mujoco><worldbody>
+      <geom type="box" pos=".25 0 1" size=".05 2 1" group="1"/>
+    </worldbody></mujoco>''')
+    data=mujoco.MjData(model);mujoco.mj_forward(model,data)
+    camera=mujoco.MjvCamera();camera.lookat[:]=[0,0,1];camera.distance=3
+    scene=mujoco.MjvScene(model,maxgeom=10)
+    for c in scene.camera:c.pos[:]=[3,0,1]
+    assert keep_camera_inside_room(model,data,camera,scene)
+    assert .03<=camera.distance<.2
+
+
+def test_follow_camera_protects_frame_edge_and_restores_unobstructed_view():
+    from .world_scene import keep_camera_inside_room
+    model=mujoco.MjModel.from_xml_string('''<mujoco><worldbody>
+      <geom type="box" pos="1 .12 1" size=".1 .03 1" group="1"/>
+    </worldbody></mujoco>''')
+    data=mujoco.MjData(model);mujoco.mj_forward(model,data)
+    camera=mujoco.MjvCamera();camera.lookat[:]=[0,0,1];camera.distance=3
+    scene=mujoco.MjvScene(model,maxgeom=10)
+    for c in scene.camera:c.pos[:]=[3,0,1]
+    assert keep_camera_inside_room(model,data,camera,scene)
+    camera.lookat[:]=[0,2,1];camera.distance=3
+    for c in scene.camera:c.pos[:]=[3,2,1]
+    assert not keep_camera_inside_room(model,data,camera,scene)
+    assert camera.distance==3

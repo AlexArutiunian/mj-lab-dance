@@ -160,15 +160,39 @@ def fpv_camera(scene,model,data,width=960,height=540,look=None):
 
 
 def keep_camera_inside_room(model,data,camera,scene):
-    """Clip follow distance against environment collision proxies, not the robot."""
-    vector=np.asarray(scene.camera[0].pos)-camera.lookat
-    desired=np.linalg.norm(vector)
+    """Keep the camera volume on the torso side of visible environment surfaces.
+
+    District buildings use group 1, sourced house proxies groups 3/4. Query
+    solid/robot groups (not decorative group 2), skipping the hero's whole body tree without modifying model
+    masks shared with physics. Parallel probes also protect image edges.
+    """
+    position=np.mean([c.pos for c in scene.camera],axis=0)
+    vector=position-camera.lookat;desired=float(np.linalg.norm(vector))
     if desired<1e-6:return False
-    hit=np.array([-1],np.int32)
-    distance=mujoco.mj_ray(model,data,camera.lookat,vector/desired,
-                         np.array([0,0,0,1,1,0],np.uint8),1,-1,hit)
-    if 0<distance<desired:
-        camera.distance=max(.4,distance-.12)
+    direction=vector/desired
+    right=np.cross(direction,[0.,0.,1.])
+    if np.linalg.norm(right)<1e-6:right=np.array([1.,0.,0.])
+    right/=np.linalg.norm(right);up=np.cross(right,direction)
+    try:hero=model.body('pelvis').id
+    except KeyError:hero=-1
+    groups=np.array([1,1,0,1,1,1],np.uint8)
+    limit=desired;hit=np.array([-1],np.int32)
+    for offset in (np.zeros(3),.12*right,-.12*right,.12*up,-.12*up):
+        start=np.asarray(camera.lookat)+offset;travel=0.
+        for _ in range(32):
+            distance=mujoco.mj_ray(model,data,start+direction*travel,direction,groups,1,-1,hit)
+            if distance<0 or travel+distance>=limit:break
+            body=int(model.geom_bodyid[int(hit[0])])
+            if hero>0 and model.body_rootid[body]==hero:
+                travel+=distance+1e-5
+                continue
+            limit=travel+distance
+            break
+        else:
+            # Too many self intersections: prefer a close view over a wall view.
+            limit=min(limit,travel)
+    if limit<desired:
+        camera.distance*=max(.03,limit-.12)/desired
         return True
     return False
 

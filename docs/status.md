@@ -1,5 +1,14 @@
 # Project status
 
+2026-12-01 visual fixes prepared without restarting live session. Third-person
+camera now covers district group1 walls as well as house proxies, probes
+frame edges, ignores the hero subtree and decorative group2 signs, and
+can shorten below the old 0.4m limit. Seven camera/world tests pass. Labels
+use two textured planes instead of a thin box face, larger bold Cyrillic
+text and emissive contrast; both sides inspected in isolated images.
+CPU district qualification: 15 reachable routes, 500 steps, zero warnings,
+7916 geoms. Live Quest visual acceptance pending next user restart.
+
 2026-12-01 camera-optional launcher: auto probes RealSense before starting
 FAB-L. No device means navigation/NPC session without capture; off bypasses
 probe, required fails explicitly before Quest launch. Auto capture failure
