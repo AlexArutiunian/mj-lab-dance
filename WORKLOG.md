@@ -497,3 +497,12 @@ controller/reset/navigation/physics suite26 pass; new2 variants pass.
 Physical G1/Inspire nominal hold3s no falls/warnings. No vehicle, seating
 claim, new policy download, GPU load or Quest launch. Transport doc audit
 records NOT_RUN stages and lack of identified local sitting reference.
+
+2026-12-01 user launch failed with capture No device connected after loading
+FAB-L; supervisor killed whole session. Added --camera auto/off/required,
+light RealSense probe before pose model startup, auto omission of capture
+without device and one-time optional-capture failure warning. Required
+camera and all other worker failures remain fatal. Existing Quest controls
+and fullbody renderer continue running. Current arms need camera fusion,
+so no Quest-only arms claim. Five focused tests pass, camera-off --check
+passes. No live Quest/GPU start.

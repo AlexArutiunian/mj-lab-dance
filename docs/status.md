@@ -1,5 +1,13 @@
 # Project status
 
+2026-12-01 camera-optional launcher: auto probes RealSense before starting
+FAB-L. No device means navigation/NPC session without capture; off bypasses
+probe, required fails explicitly before Quest launch. Auto capture failure
+warns once instead of terminating the world. Other worker failures remain
+fatal. Five supervisor/probe tests pass; camera-off --check passes. Current
+full-body/arm reference fusion still requires camera; Quest-only retargeting
+is not implemented. Live XR launch NOT_RUN.
+
 2026-12-01 transport preparation: incoming specification audited. SONIC
 rearming now primes feedback from the current state without resetting the
 world. Regression reproduced an unintended reference-position teleport

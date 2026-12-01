@@ -15,8 +15,34 @@ def adb(*args, timeout=12):
     return subprocess.run(['adb', *args], capture_output=True, text=True, timeout=timeout)
 
 
+
+def camera_available(python):
+    """Probe devices without loading any pose models or opening a stream."""
+    try:
+        result=subprocess.run([python,'-c',
+            'import pyrealsense2 as rs; raise SystemExit(0 if len(rs.context().query_devices()) else 1)'],
+            capture_output=True,text=True,timeout=8)
+    except (OSError,subprocess.TimeoutExpired):
+        return False
+    return result.returncode==0
+
+
+def check_children(children,logs,camera_required,warned):
+    for name,child in children:
+        code=child.poll()
+        if code is None:continue
+        message=f'{name} завершился (код {code}). См. {logs / (name + ".log")}'
+        if name=='capture' and not camera_required:
+            if name not in warned:
+                print('Камера недоступна; продолжаю ходьбу/NPC без трекинга тела. '+message,flush=True)
+                warned.add(name)
+            continue
+        raise RuntimeError(message)
+
+
 def main():
     parser = argparse.ArgumentParser(description='Quest + D415: запуск всей сессии; Ctrl+C останавливает её.')
+    parser.add_argument('--camera',choices=['auto','off','required'],default=os.environ.get('G1_CAMERA','auto'),help='auto: без D415 продолжить ходьбу/NPC; off: не запускать камеру; required: требовать камеру')
     parser.add_argument('--host', default='10.42.0.119', help='Wi-Fi адрес Quest')
     parser.add_argument('--spawn',type=float,nargs=3,metavar=('X','Y','YAW'),help='start the robot at a ground-plane position and yaw')
     parser.add_argument('--check', action='store_true', help='Проверить файлы без запуска GPU')
@@ -62,6 +88,9 @@ def main():
     if args.check:
         print('Файлы окружений и сцены найдены. GPU не запускалась.')
         return
+    use_camera=args.camera!='off' and camera_available(paths[0])
+    if args.camera=='required' and not use_camera:
+        raise SystemExit('D415 не найдена. Подключи её или запусти sh run.sh --camera off.')
     lock = open('/tmp/g1-quest-session.lock', 'w')
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -117,13 +146,15 @@ def main():
         ('map', [paths[3], '-u', '-m', 'handshake.map_server', '--quest-feed', '--quest-host',args.host,'--metadata-only'] + (['--small'] if os.environ.get('G1_WORLD')=='small' else []), env),
         ('quest-map', ['bash', 'handshake/run_quest_map.sh', args.host], env),
     ]
+    if not use_camera:commands=[row for row in commands if row[0]!='capture']
     children = []
+    warned=set()
     files = []
     def interrupted(signum, frame):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, interrupted)
     print('Запускаю сессию. Логи:', logs)
-    print('Камера D415 должна быть подключена; Quest — в Wi-Fi сети ноутбука.')
+    print('Quest — в Wi-Fi сети ноутбука. '+('D415 обнаружена.' if use_camera else 'Без D415: ходьба и NPC доступны; POSE и трекинг рук/тела требуют камеры.'))
     try:
         for name, cmd, child_env in commands:
             out = open(logs / (name + '.log'), 'w')
@@ -135,9 +166,7 @@ def main():
             raise RuntimeError('Не удалось открыть Quest: ' + result.stdout + result.stderr)
         print('Приложение открыто. Загрузка моделей занимает некоторое время. Старт на паузе: A / RESUME. X: руки NORMAL/CARRY. Остановка: Ctrl+C.')
         while True:
-            for name, child in children:
-                if child.poll() is not None:
-                    raise RuntimeError(f'{name} завершился (код {child.returncode}). См. {logs / (name + ".log")}')
+            check_children(children,logs,args.camera=='required',warned)
             time.sleep(1)
     except KeyboardInterrupt:
         print('\nОстанавливаю сессию…')
