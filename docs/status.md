@@ -1,5 +1,38 @@
 # Project status
 
+2026-12-01 Sports + shared clients integration: all60 G1 Moves exports pinned,
+60 full clips/59 three-cycle passes (seed0); four actors and explicit per-actor
+reset gallery. HUSKY common adapter3x360s: six continuous laps, no falls or
+warnings, passive wheels; arena enlarged28x28m. OmniXtreme native149s and
+shared165s reference-aware checks pass, optional CPU/CUDA actor, no auto reset.
+Conversation/native-voice work preserved from parallel chat; desktop NPC focus
+and leases now separate per observer. Two actual browsers + complete sports
+world + mock local brain tested: own PC conversation, no session takeover,
+physical dancer selection. Finite65.6wall/35.4sim run has no warnings/new actor
+failures. Maximum profile ~0.54RTF: realtime optimization still open. Real
+Quest microphone/speaker test NOT_RUN. See [sports integration](../handshake/SPORTS_WORLD_RU.md).
+
+2026-12-01 native NPC voice integration: G1Teleop now builds Java AudioRecord/
+AudioTrack transport and JNI TALK/RECORD/END/brain controls inside the existing
+OpenXR dashboard. Runtime mic permission only on RECORD; pause/end stop media.
+Quest launcher defaults chat on for district+crowd, selects verified new APK,
+sets ADB reverse8791 and reuses/starts world-aware local voice worker. Voice
+failure preserves physics. Existing desktop controls preserved. 61 targeted
+regression tests pass; arm64 Gradle build and APK secret/hook checks pass.
+Quest hardware disconnected: real mic/playback/UI acceptance NOT_TESTED.
+No live-session restart or APK installation performed.
+
+2026-12-01 NPC conversation first stage (feature/npc-conversation): stdlib
+loopback voice workbench, local LLM+Whisper+Supertonic by default, explicit
+Luna text opt-in with persistent conservative reservations. One API smoke
+131/36 tokens, estimated $0.0000311; platform cap NOT_VERIFIED. 41 tests pass;
+Chrome fake-device microphone/playback and local TTS->ASR exercised. Optional
+HMAC world IPC, head focus/LOS and SONIC turn/local arm references prepared.
+15s isolated turn smoke no falls/warnings, yaw error .0126rad; common-world
+1s smoke no falls/warnings. CPU timing exceeds 20ms; no realtime claim.
+Quest disconnected, no native audio APK/Live sessions/neural gesture inference
+or active-session integration. See [measured limits and commands](../handshake/NPC_CONVERSATION_RU.md).
+
 2026-12-01 LAN desktop players: optional two-player browser host and shared
 Quest-world integration. Shared SONIC weights, independent histories/planners,
 one physics owner; own reset, stale-input stop, FPV/chase cameras. Six new

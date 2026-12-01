@@ -1,0 +1,431 @@
+{
+  "dataset_revision": "9ed267dcd6d1938e31eb4068dfead483b76f817c",
+  "mujoco": "3.5.0",
+  "dt": 0.004,
+  "control_dt": 0.02,
+  "integrator": "implicitfast",
+  "seeds": 1,
+  "cycles": 3,
+  "clips": {
+    "B_Fence1": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 32.38,
+      "obs_dim": 160
+    },
+    "B_Fence2": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 12.74,
+      "obs_dim": 160
+    },
+    "B_HandsChop": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 35.300000000000004,
+      "obs_dim": 160
+    },
+    "B_HandsUp": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 8.82,
+      "obs_dim": 160
+    },
+    "V_Rocamena": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 9.48,
+      "obs_dim": 160
+    },
+    "B_DadDance": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 50.160000000000004,
+      "obs_dim": 160
+    },
+    "B_LongDance": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 143.32,
+      "obs_dim": 160
+    },
+    "B_SpiralDance": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 57.34,
+      "obs_dim": 160
+    },
+    "B_StretchDance": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 51.7,
+      "obs_dim": 160
+    },
+    "B_WiggleDance": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 44.72,
+      "obs_dim": 160
+    },
+    "J_Dance0_StepTouch": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 38.980000000000004,
+      "obs_dim": 160
+    },
+    "J_Dance11_Gnarly": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 54.160000000000004,
+      "obs_dim": 160
+    },
+    "J_Dance12_LushLife": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 42.7,
+      "obs_dim": 160
+    },
+    "J_Dance17_Shuffle": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 38.42,
+      "obs_dim": 160
+    },
+    "J_Dance18_TikTok": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 21.52,
+      "obs_dim": 160
+    },
+    "J_Dance19_LetsGO": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 29.8,
+      "obs_dim": 160
+    },
+    "J_Dance1_Modern": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 45.28,
+      "obs_dim": 160
+    },
+    "J_Dance20_DWG": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 18.740000000000002,
+      "obs_dim": 160
+    },
+    "J_Dance21_Blunt": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 34.480000000000004,
+      "obs_dim": 160
+    },
+    "J_Dance22_Thrilling": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 32.36,
+      "obs_dim": 160
+    },
+    "J_Dance23_MidnightSun": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 58.28,
+      "obs_dim": 160
+    },
+    "J_Dance2_Salsa": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 43.0,
+      "obs_dim": 160
+    },
+    "J_Dance3_Woah": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 35.980000000000004,
+      "obs_dim": 160
+    },
+    "J_Dance4_Broadway": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 33.52,
+      "obs_dim": 160
+    },
+    "J_Dance5_Hype": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 37.9,
+      "obs_dim": 160
+    },
+    "J_Dance6_Sassy": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 38.26,
+      "obs_dim": 160
+    },
+    "J_Dance7_Party": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 55.44,
+      "obs_dim": 160
+    },
+    "J_Dance8_WestCoast": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 47.88,
+      "obs_dim": 160
+    },
+    "J_Dance9_PeaceMaker": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 70.0,
+      "obs_dim": 160
+    },
+    "J_ShortDance13_SingleLadies": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 16.82,
+      "obs_dim": 160
+    },
+    "J_ShortDance14_Disco": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 17.14,
+      "obs_dim": 160
+    },
+    "J_ShortDance15_Nineties": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 15.72,
+      "obs_dim": 160
+    },
+    "J_ShortDance16_JazzWalk": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 12.72,
+      "obs_dim": 160
+    },
+    "B_AttackKarate": {
+      "full_clip_ok": true,
+      "loop_ok": false,
+      "fits_existing_stage": true,
+      "duration_s": 56.6,
+      "obs_dim": 160
+    },
+    "B_BowKarate": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 45.06,
+      "obs_dim": 160
+    },
+    "B_ChopsKarate": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 63.18,
+      "obs_dim": 160
+    },
+    "B_CrazyChopsKarate": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 29.02,
+      "obs_dim": 160
+    },
+    "B_ForwardKarate": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 43.58,
+      "obs_dim": 160
+    },
+    "B_LongKarate": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 57.6,
+      "obs_dim": 160
+    },
+    "B_SpinKarate": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 30.78,
+      "obs_dim": 160
+    },
+    "M_Move1": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 37.38,
+      "obs_dim": 160
+    },
+    "M_Move10": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 36.62,
+      "obs_dim": 160
+    },
+    "M_Move11": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 19.900000000000002,
+      "obs_dim": 160
+    },
+    "M_Move17": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 31.94,
+      "obs_dim": 160
+    },
+    "M_Move18": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 20.04,
+      "obs_dim": 160
+    },
+    "M_Move19": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 20.240000000000002,
+      "obs_dim": 160
+    },
+    "M_Move2": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 43.72,
+      "obs_dim": 160
+    },
+    "M_Move20": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 28.26,
+      "obs_dim": 160
+    },
+    "M_Move3": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 38.34,
+      "obs_dim": 160
+    },
+    "M_Move4": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 35.08,
+      "obs_dim": 160
+    },
+    "M_Move5": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 43.160000000000004,
+      "obs_dim": 160
+    },
+    "M_Move6": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 42.72,
+      "obs_dim": 160
+    },
+    "M_Move7": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 28.560000000000002,
+      "obs_dim": 160
+    },
+    "M_Move8": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 16.84,
+      "obs_dim": 160
+    },
+    "M_Move9": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 32.74,
+      "obs_dim": 160
+    },
+    "M_ShortMove12": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 9.32,
+      "obs_dim": 160
+    },
+    "M_ShortMove13": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 10.76,
+      "obs_dim": 160
+    },
+    "M_ShortMove14": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 7.84,
+      "obs_dim": 160
+    },
+    "M_ShortMove15": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 8.14,
+      "obs_dim": 160
+    },
+    "M_ShortMove16": {
+      "full_clip_ok": true,
+      "loop_ok": true,
+      "fits_existing_stage": true,
+      "duration_s": 8.84,
+      "obs_dim": 160
+    }
+  }
+}

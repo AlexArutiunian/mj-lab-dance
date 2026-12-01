@@ -11,6 +11,41 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = 'com.oculus.xrsamples.xrbodyfaceeyesocial'
 
 
+def npc_voice_settings(environ):
+    """The native app and physics opt in together; plain --check has no side effects."""
+    return (environ.get('G1_WORLD', 'district') == 'district'
+            and environ.get('G1_CROWD', '1') == '1'
+            and environ.get('G1_NPC_CHAT', '1') == '1')
+
+
+def npc_voice_command(environ):
+    """Reuse a world-aware service, otherwise launch a local-first stdlib worker."""
+    import json
+    from urllib.request import build_opener, ProxyHandler
+    from urllib.error import URLError
+    try:
+        with build_opener(ProxyHandler({})).open('http://127.0.0.1:8791/api/state', timeout=1) as response:
+            state = json.load(response)
+        if not isinstance(state.get('world'), dict):
+            raise RuntimeError('NPC server :8791 is a stand-alone workbench. Restart only g1-npc-voice with --world before launching.')
+        if int(environ.get('G1_DESKTOP_PLAYERS','0'))>0 and not state.get('desktop_observers'):
+            raise RuntimeError('NPC server needs the desktop-observer update. Restart only g1-npc-voice, not the physical world.')
+        return None
+    except (URLError, TimeoutError, OSError):
+        pass
+    command = ['/usr/bin/python3', '-u', '-m', 'handshake.npc_voice_server', '--world', '--port', '8791',
+               '--voice-url', environ.get('G1_NPC_VOICE_URL', 'http://127.0.0.1:18092'),
+               '--llm-url', environ.get('G1_NPC_LLM_URL', 'http://127.0.0.1:18089')]
+    if environ.get('G1_NPC_MODEL'):
+        command += ['--model', environ['G1_NPC_MODEL']]
+    if environ.get('G1_NPC_ENABLE_CLOUD', '0') == '1':
+        key_file = environ.get('G1_NPC_KEY_FILE')
+        if not key_file:
+            raise RuntimeError('Explicit cloud opt-in requires G1_NPC_KEY_FILE outside Git')
+        command += ['--enable-cloud', '--key-file', key_file]
+    return command
+
+
 def adb(*args, timeout=12):
     return subprocess.run(['adb', *args], capture_output=True, text=True, timeout=timeout)
 
@@ -32,6 +67,11 @@ def check_children(children,logs,camera_required,warned):
         code=child.poll()
         if code is None:continue
         message=f'{name} завершился (код {code}). См. {logs / (name + ".log")}'
+        if name=='npc-voice':
+            if name not in warned:
+                print('NPC-голос недоступен; физический мир продолжает работать. '+message,flush=True)
+                warned.add(name)
+            continue
         if name=='capture' and not camera_required:
             if name not in warned:
                 print('Камера недоступна; продолжаю ходьбу/NPC без трекинга тела. '+message,flush=True)
@@ -47,6 +87,7 @@ def main():
     parser.add_argument('--spawn',type=float,nargs=3,metavar=('X','Y','YAW'),help='start the robot at a ground-plane position and yaw')
     parser.add_argument('--check', action='store_true', help='Проверить файлы без запуска GPU')
     args = parser.parse_args()
+    voice_enabled = npc_voice_settings(os.environ)
     calibration=ROOT/'handshake_runs/selected_demo/selection.json'
     if not calibration.exists():calibration=Path.home()/'.cache/g1-world/session/calibration.json'
     paths = ['/home/al/.venvs/fab-l/bin/python', '/home/al/miniconda3/envs/tv/bin/python',
@@ -75,10 +116,16 @@ def main():
     if os.environ.get('G1_WORLD','district')=='district' and os.environ.get('G1_CROWD','1')=='1' and os.environ.get('G1_MOVES_NPCS','0')=='1':
         from .prepare_g1_moves import ROOT as MOVES_ROOT,FILES
         paths += [str(MOVES_ROOT/name) for name in FILES]
+    if os.environ.get('G1_OMNIXTREME_NPC','0')=='1':
+        from .prepare_omnixtreme import ROOT as OMNI_ROOT,FILES as OMNI_FILES
+        paths += [str(OMNI_ROOT/name) for name in OMNI_FILES]
     paths.append(str(calibration))
+    if os.environ.get('G1_HUSKY_NPC','0')=='1':
+        from .prepare_husky import ROOT as HUSKY_ROOT,FILES as HUSKY_FILES
+        paths += [str(HUSKY_ROOT/name) for name in HUSKY_FILES]
     missing = [p for p in paths if not Path(p).exists()]
     if missing:
-        raise SystemExit('Не найдены зависимости. Ассеты: bash handshake/prepare_district.sh; политики NPC: python3 -m handshake.prepare_npc_policies; Microduck: python3 -m handshake.prepare_microduck; G1 Moves: python3 -m handshake.prepare_g1_moves\n' + '\n'.join(missing))
+        raise SystemExit('Не найдены зависимости. Ассеты: bash handshake/prepare_district.sh; политики NPC: python3 -m handshake.prepare_npc_policies; Microduck: python3 -m handshake.prepare_microduck; G1 Moves: python3 -m handshake.prepare_g1_moves; HUSKY: python3 -m handshake.prepare_husky; OmniXtreme: python3 -m handshake.prepare_omnixtreme\n' + '\n'.join(missing))
     dependency=subprocess.run([paths[0],'-c','import pathfinding'],capture_output=True,text=True)
     if dependency.returncode:
         raise SystemExit('Нужна зависимость автопилота: /home/al/.venvs/fab-l/bin/python -m pip install -r handshake/requirements-autopilot.txt')
@@ -87,10 +134,16 @@ def main():
     if latest_apk.exists():apk=latest_apk
     if os.environ.get('G1_WORLD','district')=='district':
         apk=ROOT/'handshake_runs/checkpoints/20261201-district-layout/G1Teleop.apk'
+        if voice_enabled:
+            apk=ROOT/'handshake_runs/checkpoints/20261201-npc-voice/G1Teleop.apk'
+            if not apk.exists():raise SystemExit('Нужен APK с нативным NPC-голосом: sh handshake/build_quest_voice.sh. Для старого APK: G1_NPC_CHAT=0 sh run.sh')
         if not apk.exists():raise SystemExit('Нужен APK с выбором районов: sh handshake/build_quest_dashboard.sh')
     if apk.exists():
         from .quest_apk import validate_dashboard_apk
         validate_dashboard_apk(apk)
+        if voice_enabled:
+            from .quest_apk import validate_npc_voice_apk
+            validate_npc_voice_apk(apk)
     if args.check:
         print('Файлы окружений и сцены найдены. GPU не запускалась.')
         return
@@ -115,6 +168,10 @@ def main():
     serial = args.host + ':5555' if args.host + ':5555' in serials else next(iter(serials), None)
     if serial is None:
         raise SystemExit('Quest не найден. Включи его, подключи USB и разреши USB debugging. Затем повтори sh run.sh.')
+    if voice_enabled:
+        result = adb('-s', serial, 'reverse', 'tcp:8791', 'tcp:8791')
+        if result.returncode:
+            raise SystemExit('Не удалось создать приватный голосовой канал Quest → ноутбук через ADB reverse.')
     # Update the native app when the local checkpoint APK changes, not each launch.
     import hashlib
     marker = '/data/local/tmp/g1-teleop-apk.sha256'
@@ -135,6 +192,8 @@ def main():
     logs = ROOT / 'handshake_runs' / 'sessions' / time.strftime('%Y%m%d-%H%M%S')
     logs.mkdir(parents=True)
     env = os.environ.copy()
+    env['G1_QUEST_SERIAL'] = serial
+    env['G1_NPC_CHAT'] = '1' if voice_enabled else '0'
     for key in ('OMP_NUM_THREADS','MKL_NUM_THREADS','OPENBLAS_NUM_THREADS','NUMEXPR_NUM_THREADS'):
         env.setdefault(key,'1')
     env.setdefault('DISPLAY', ':0')
@@ -153,6 +212,14 @@ def main():
         ('quest-map', ['bash', 'handshake/run_quest_map.sh', args.host], env),
     ]
     if not use_camera:commands=[row for row in commands if row[0]!='capture']
+    if voice_enabled:
+        try:
+            voice_command = npc_voice_command(env)
+        except (RuntimeError, ValueError) as error:
+            print('NPC-голос не подключён; запускаю мир без диалога. '+str(error),flush=True)
+            voice_command = None
+        if voice_command:
+            commands.insert(0, ('npc-voice', voice_command, env))
     children = []
     warned=set()
     files = []

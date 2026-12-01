@@ -260,6 +260,336 @@
       "url": "https://raw.githubusercontent.com/mujocolab/mjlab/e788f2932ecee6dda58a0adb1ee81beaa7c5e5f6/LICENSE",
       "sha256": "8ca04d9dbbccd20f0f1842fb33e13949f9e57064b150dad36af8e7a751ca3321",
       "bytes": 11352
+    },
+    {
+      "path": "bonus/B_Fence1/policy/B_Fence1.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/bonus/B_Fence1/policy/B_Fence1.onnx",
+      "sha256": "f48f845dfd9f1a59bf4ce9d1a0130e727054a715a9b6cd881ede6496289c059e",
+      "bytes": 2561994
+    },
+    {
+      "path": "bonus/B_Fence2/policy/B_Fence2.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/bonus/B_Fence2/policy/B_Fence2.onnx",
+      "sha256": "81b1b721d18b5b5766506359d39a0440e23afa016b1cc0fcc3330945440d211c",
+      "bytes": 1619349
+    },
+    {
+      "path": "bonus/B_HandsChop/policy/B_HandsChop.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/bonus/B_HandsChop/policy/B_HandsChop.onnx",
+      "sha256": "fa7002bcdb54d6885fa08fcff447d52e9a52b88c5c6ac773177c670d1441789e",
+      "bytes": 2702230
+    },
+    {
+      "path": "bonus/B_HandsUp/policy/B_HandsUp.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/bonus/B_HandsUp/policy/B_HandsUp.onnx",
+      "sha256": "f4d1afc4d4e9e72a07b7ff8c65caa1adc364d64d05a8ea555344a2cee22525a3",
+      "bytes": 1431189
+    },
+    {
+      "path": "bonus/V_Rocamena/policy/V_Rocamena.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/bonus/V_Rocamena/policy/V_Rocamena.onnx",
+      "sha256": "aa30ea09c1058e018920c981e56872ef6c6fb0fbe6a2974e262a468062a0874b",
+      "bytes": 1462869
+    },
+    {
+      "path": "dance/B_DadDance/policy/B_DadDance.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/B_DadDance/policy/B_DadDance.onnx",
+      "sha256": "a13965866592dd219736622b578c6c91053feb609e9133586a5a4aab1db638d1",
+      "bytes": 3415510
+    },
+    {
+      "path": "dance/B_LongDance/policy/B_LongDance.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/B_LongDance/policy/B_LongDance.onnx",
+      "sha256": "d134b77ab8ecdbd54c10252b3ed3ce112bde1385a3d438db0754e359d277b900",
+      "bytes": 7887190
+    },
+    {
+      "path": "dance/B_SpiralDance/policy/B_SpiralDance.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/B_SpiralDance/policy/B_SpiralDance.onnx",
+      "sha256": "e26f1a8b85bedff3317911739d1c2ea25d905de825f936098ecc6066791dea07",
+      "bytes": 3760150
+    },
+    {
+      "path": "dance/B_StretchDance/policy/B_StretchDance.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/B_StretchDance/policy/B_StretchDance.onnx",
+      "sha256": "f6249278f0d41e1a8a9d0af3b3380cb9a4e6cba5f92334274ced9ace6673180d",
+      "bytes": 3489430
+    },
+    {
+      "path": "dance/B_WiggleDance/policy/B_WiggleDance.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/B_WiggleDance/policy/B_WiggleDance.onnx",
+      "sha256": "9d14b21a7f03b58b4b9dc19203e2b490fdea9e3627a8002dceb6401a3d69db94",
+      "bytes": 3154390
+    },
+    {
+      "path": "dance/J_Dance0_StepTouch/policy/J_Dance0_StepTouch.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance0_StepTouch/policy/J_Dance0_StepTouch.onnx",
+      "sha256": "cdb3c51da097490270466d78bcae484d0c7c92e6745a3933bfac1e46df7c1516",
+      "bytes": 2878870
+    },
+    {
+      "path": "dance/J_Dance11_Gnarly/policy/J_Dance11_Gnarly.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance11_Gnarly/policy/J_Dance11_Gnarly.onnx",
+      "sha256": "a3df0f49c87c2a3caab985504a1c4e0effb5f15ff96014c37aa58eac2a655fa0",
+      "bytes": 3607510
+    },
+    {
+      "path": "dance/J_Dance12_LushLife/policy/J_Dance12_LushLife.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance12_LushLife/policy/J_Dance12_LushLife.onnx",
+      "sha256": "530c662f01c41a9b4bd0808ff6b148c8258be859bcccc973e58f78fdb06e8361",
+      "bytes": 3057430
+    },
+    {
+      "path": "dance/J_Dance17_Shuffle/policy/J_Dance17_Shuffle.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance17_Shuffle/policy/J_Dance17_Shuffle.onnx",
+      "sha256": "8ff042e4475dafcac09d8483fe85a6f4652358112d45b4412165d6f589aa3889",
+      "bytes": 2851990
+    },
+    {
+      "path": "dance/J_Dance18_TikTok/policy/J_Dance18_TikTok.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance18_TikTok/policy/J_Dance18_TikTok.onnx",
+      "sha256": "b2282c091aa149bd39c9ec44fbb4cd7b532d6007e43be47c122b27ba1ada10b5",
+      "bytes": 2040789
+    },
+    {
+      "path": "dance/J_Dance19_LetsGO/policy/J_Dance19_LetsGO.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance19_LetsGO/policy/J_Dance19_LetsGO.onnx",
+      "sha256": "6bf80ef8f51b965a9b56559ead3f7fd4d5fd30237f71bfeedbc3c9e51166d5b7",
+      "bytes": 2438230
+    },
+    {
+      "path": "dance/J_Dance1_Modern/policy/J_Dance1_Modern.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance1_Modern/policy/J_Dance1_Modern.onnx",
+      "sha256": "7a8285beb3908f7d2935bba14cb814f6d655bbed9d6755e5e1b1b873fb6ad4d5",
+      "bytes": 3181270
+    },
+    {
+      "path": "dance/J_Dance21_Blunt/policy/J_Dance21_Blunt.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance21_Blunt/policy/J_Dance21_Blunt.onnx",
+      "sha256": "5a8953fd455ef9214f40f1499065dbc229a3dfa2e32bc1f6c83e33bd1aa713c9",
+      "bytes": 2662870
+    },
+    {
+      "path": "dance/J_Dance22_Thrilling/policy/J_Dance22_Thrilling.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance22_Thrilling/policy/J_Dance22_Thrilling.onnx",
+      "sha256": "c3864150cc331a6a232363a21ff0ca728171dc5c5948c33f95dab8ac9cf808a5",
+      "bytes": 2561110
+    },
+    {
+      "path": "dance/J_Dance23_MidnightSun/policy/J_Dance23_MidnightSun.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance23_MidnightSun/policy/J_Dance23_MidnightSun.onnx",
+      "sha256": "e6497f4a1a8aedbbbde175f214b3c01cd442d421111a41f056fbddf9a28f3133",
+      "bytes": 3805270
+    },
+    {
+      "path": "dance/J_Dance2_Salsa/policy/J_Dance2_Salsa.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance2_Salsa/policy/J_Dance2_Salsa.onnx",
+      "sha256": "e9fdb543dbb8ada2460e78963d1e6576d7e738679105cba4323eba781d128a64",
+      "bytes": 3071830
+    },
+    {
+      "path": "dance/J_Dance3_Woah/policy/J_Dance3_Woah.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance3_Woah/policy/J_Dance3_Woah.onnx",
+      "sha256": "6c5ecd8d7573f4848937f7370603cd45ca61b78fdc5b24855c0e8e6f6bed8fee",
+      "bytes": 2734870
+    },
+    {
+      "path": "dance/J_Dance4_Broadway/policy/J_Dance4_Broadway.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance4_Broadway/policy/J_Dance4_Broadway.onnx",
+      "sha256": "ac0064c9aa1ce6aab01949962fb3b136d306b74d4a667206b061543437bc1f04",
+      "bytes": 2616790
+    },
+    {
+      "path": "dance/J_Dance5_Hype/policy/J_Dance5_Hype.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance5_Hype/policy/J_Dance5_Hype.onnx",
+      "sha256": "c27c59043f035ccbbbca614bc942c5fc306303b57afa1c964a36f9f8db0de208",
+      "bytes": 2827030
+    },
+    {
+      "path": "dance/J_Dance6_Sassy/policy/J_Dance6_Sassy.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance6_Sassy/policy/J_Dance6_Sassy.onnx",
+      "sha256": "f6aa7265e23b60bf5a609b4c19d1c93719a397135008831e3c5f3d5c9369e3a8",
+      "bytes": 2844310
+    },
+    {
+      "path": "dance/J_Dance7_Party/policy/J_Dance7_Party.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance7_Party/policy/J_Dance7_Party.onnx",
+      "sha256": "6bc4f76a2d88e2b4b11c0f10157e2880951898bb745352f4869ba0a224d0fcaf",
+      "bytes": 3668950
+    },
+    {
+      "path": "dance/J_Dance8_WestCoast/policy/J_Dance8_WestCoast.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance8_WestCoast/policy/J_Dance8_WestCoast.onnx",
+      "sha256": "3bf582db5d642769affb5a93f78bcc21ff290b798fe5b45185ad6c814f3104ea",
+      "bytes": 3306070
+    },
+    {
+      "path": "dance/J_Dance9_PeaceMaker/policy/J_Dance9_PeaceMaker.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_Dance9_PeaceMaker/policy/J_Dance9_PeaceMaker.onnx",
+      "sha256": "1f0bf528909bdb18c2a0f6bb2d63a8b704fd40b2fa4a5e0519ca5006b11ae5a5",
+      "bytes": 4367830
+    },
+    {
+      "path": "dance/J_ShortDance15_Nineties/policy/J_ShortDance15_Nineties.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_ShortDance15_Nineties/policy/J_ShortDance15_Nineties.onnx",
+      "sha256": "f02f75e02a42bb748f4024cd6f8c9c53f07a9c1c2d2a4da6c5d07db2ec9592a5",
+      "bytes": 1762389
+    },
+    {
+      "path": "dance/J_ShortDance16_JazzWalk/policy/J_ShortDance16_JazzWalk.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/dance/J_ShortDance16_JazzWalk/policy/J_ShortDance16_JazzWalk.onnx",
+      "sha256": "854784c9be5ec1b0a7c83d1ce14d319b1a562a92a3e3868005e631a2f74d8461",
+      "bytes": 1618389
+    },
+    {
+      "path": "karate/B_AttackKarate/policy/B_AttackKarate.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/B_AttackKarate/policy/B_AttackKarate.onnx",
+      "sha256": "d9e74b1bdb5fd6c1e48b66ddd5c5d22b31eec7b0453e309a6ed4b077cc52e2be",
+      "bytes": 3724630
+    },
+    {
+      "path": "karate/B_BowKarate/policy/B_BowKarate.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/B_BowKarate/policy/B_BowKarate.onnx",
+      "sha256": "4bdd3a0684d0852cae1b24653b75adbc13489f41a3ada0805298cf31fd0c61bc",
+      "bytes": 3170710
+    },
+    {
+      "path": "karate/B_ChopsKarate/policy/B_ChopsKarate.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/B_ChopsKarate/policy/B_ChopsKarate.onnx",
+      "sha256": "5d542db5e63c6bf1833b1b35f32320a8102484f0481d8d0b4fd586f30887a085",
+      "bytes": 4040470
+    },
+    {
+      "path": "karate/B_CrazyChopsKarate/policy/B_CrazyChopsKarate.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/B_CrazyChopsKarate/policy/B_CrazyChopsKarate.onnx",
+      "sha256": "553f9672e944592faecb321dc4a09d57527538be6fa39e0453d469ee32832cb9",
+      "bytes": 2400790
+    },
+    {
+      "path": "karate/B_ForwardKarate/policy/B_ForwardKarate.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/B_ForwardKarate/policy/B_ForwardKarate.onnx",
+      "sha256": "766735d7a0810a05020b50c1cadb0f5b7b060810ccf845e0e91618c008718864",
+      "bytes": 3099670
+    },
+    {
+      "path": "karate/B_LongKarate/policy/B_LongKarate.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/B_LongKarate/policy/B_LongKarate.onnx",
+      "sha256": "3c9be5bdff8ca84857f9b34c573f5fd8a8a74142a85fc3b3407ceff28b9fd50f",
+      "bytes": 3772630
+    },
+    {
+      "path": "karate/B_SpinKarate/policy/B_SpinKarate.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/B_SpinKarate/policy/B_SpinKarate.onnx",
+      "sha256": "16167494116d3234759985d983c24ef0b4da2b06251ca542fa908b9e1d04fdfc",
+      "bytes": 2485270
+    },
+    {
+      "path": "karate/M_Move1/policy/M_Move1.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_Move1/policy/M_Move1.onnx",
+      "sha256": "cb86c745784d20ccc9cebf34131d4c1b1fe8b13a220d0354ac2a1ff53eaffee7",
+      "bytes": 2802070
+    },
+    {
+      "path": "karate/M_Move10/policy/M_Move10.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_Move10/policy/M_Move10.onnx",
+      "sha256": "b676cedcc46487840071ea2c5f83e0b0dd83b54e786d5831d8d46b20e2411a98",
+      "bytes": 2765590
+    },
+    {
+      "path": "karate/M_Move11/policy/M_Move11.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_Move11/policy/M_Move11.onnx",
+      "sha256": "cc29d858e3a553578ad2bc0ca20f83f4d694a0df750b47acd1b1daf057bb3d07",
+      "bytes": 1963029
+    },
+    {
+      "path": "karate/M_Move17/policy/M_Move17.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_Move17/policy/M_Move17.onnx",
+      "sha256": "31b483109e27b9f583c7116728539d84462face5f904e7ede91c9b6a9a0c134a",
+      "bytes": 2540950
+    },
+    {
+      "path": "karate/M_Move18/policy/M_Move18.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_Move18/policy/M_Move18.onnx",
+      "sha256": "cff78ac5e166e70789f03aa90361141063895e540514a61a48259448b05b6ca5",
+      "bytes": 1969749
+    },
+    {
+      "path": "karate/M_Move19/policy/M_Move19.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_Move19/policy/M_Move19.onnx",
+      "sha256": "52d549d5c7ae6538247384698956d83df853c3cf7b914b703156fb34ff939e31",
+      "bytes": 1979349
+    },
+    {
+      "path": "karate/M_Move2/policy/M_Move2.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_Move2/policy/M_Move2.onnx",
+      "sha256": "fa18d666263b5c860c52defb2b9ca6c189f38f6a8627ac3d4a41ff70e0cf5f69",
+      "bytes": 3106390
+    },
+    {
+      "path": "karate/M_Move20/policy/M_Move20.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_Move20/policy/M_Move20.onnx",
+      "sha256": "b1dd3ba106a678fdbd4da4270fede3c8082936a0f02fa2d7fab32dccdf8d63e9",
+      "bytes": 2364310
+    },
+    {
+      "path": "karate/M_Move3/policy/M_Move3.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_Move3/policy/M_Move3.onnx",
+      "sha256": "781f82fdb828865ca1a36f50004ae481bf980f4b8e8173ad680e55654d579c63",
+      "bytes": 2848150
+    },
+    {
+      "path": "karate/M_Move4/policy/M_Move4.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_Move4/policy/M_Move4.onnx",
+      "sha256": "840681ceb17fb0a9fadd490cf1e2ea9a4360e20e66b2ce8a4935963d1bfc5da1",
+      "bytes": 2691670
+    },
+    {
+      "path": "karate/M_Move5/policy/M_Move5.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_Move5/policy/M_Move5.onnx",
+      "sha256": "f2d0b304fb7b138fec94517879c8fcb36eeb9c6b2ee2a0890aa68db9b6760be1",
+      "bytes": 3079510
+    },
+    {
+      "path": "karate/M_Move6/policy/M_Move6.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_Move6/policy/M_Move6.onnx",
+      "sha256": "b0555ccbe2c2dcfe85b43c7962953feb11ae9f9d9c4b1fd345cd29a834828b44",
+      "bytes": 3058390
+    },
+    {
+      "path": "karate/M_Move7/policy/M_Move7.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_Move7/policy/M_Move7.onnx",
+      "sha256": "e3b29377473992367da69c616b3d0b44b70ea38698f51d8ced46f96306b02ead",
+      "bytes": 2378710
+    },
+    {
+      "path": "karate/M_Move8/policy/M_Move8.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_Move8/policy/M_Move8.onnx",
+      "sha256": "6e234bb9a0da4a51738a90a59ab796adef2e0bfb439b4bafb7c01207ed740137",
+      "bytes": 1816149
+    },
+    {
+      "path": "karate/M_Move9/policy/M_Move9.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_Move9/policy/M_Move9.onnx",
+      "sha256": "ea6be2076ab513fcba20bf57df33008a88d0f6f8115220ed73e775e66bc42bd5",
+      "bytes": 2579350
+    },
+    {
+      "path": "karate/M_ShortMove12/policy/M_ShortMove12.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_ShortMove12/policy/M_ShortMove12.onnx",
+      "sha256": "479a66c2ba9f912676716b3ba3b3a94dab05d42fa948bba1662cac528f0386f7",
+      "bytes": 1455189
+    },
+    {
+      "path": "karate/M_ShortMove13/policy/M_ShortMove13.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_ShortMove13/policy/M_ShortMove13.onnx",
+      "sha256": "dfe58068446a03582e7a775f5ad124041f2f1a1023626d8aa9b27da591a098b3",
+      "bytes": 1524309
+    },
+    {
+      "path": "karate/M_ShortMove16/policy/M_ShortMove16.onnx",
+      "url": "https://huggingface.co/datasets/exptech/g1-moves/resolve/9ed267dcd6d1938e31eb4068dfead483b76f817c/karate/M_ShortMove16/policy/M_ShortMove16.onnx",
+      "sha256": "942e3cdf9281bbfb09890a6c7dc148393f610bce9f65ae2d4f0bb4babb57d98b",
+      "bytes": 1432149
     }
   ],
   "weights_license": "CC-BY-4.0, exptech/g1-moves dataset",

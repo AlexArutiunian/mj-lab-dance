@@ -168,7 +168,10 @@ def add_district(spec,scene_path):
         solid('district_post_'+key,[6.5,y,1.1],[.045,.045,1.1],(.3,.34,.36,1))
     for key,z in RESERVES.items():
         x,y=z['center'];side=1 if x<0 else -1
-        label('planned_label_'+key,'ПЛАН\n'+z['title'],[x+side*z['half'][0],y,1.2],0 if side==1 else np.pi)
+        import os
+        active=(key=='skate_ice' and os.environ.get('G1_HUSKY_NPC','0')=='1') or (key=='martial_arts' and os.environ.get('G1_MOVES_NPCS','0')=='1') or (key=='gym_acrobatics' and os.environ.get('G1_OMNIXTREME_NPC','0')=='1')
+        title='СКЕЙТ-ПАРК / HUSKY' if key=='skate_ice' and active else z['title']
+        label('planned_label_'+key,('' if active else 'ПЛАН\n')+title,[x+side*z['half'][0],y,1.2],0 if side==1 else np.pi)
     return info
 
 

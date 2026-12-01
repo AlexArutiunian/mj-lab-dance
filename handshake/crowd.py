@@ -96,8 +96,30 @@ class Crowd:
         self.microduck=MicroduckCrowd(self.model,self.data) if enabled() else None
         from .g1_moves_npc import enabled as moves_enabled,MovesCrowd
         self.moves=MovesCrowd(self.model,self.data) if moves_enabled() else None
+        from .husky_npc import enabled as husky_enabled,HuskyCrowd
+        self.husky=HuskyCrowd(self.model,self.data) if husky_enabled() else None
+        from .omnixtreme_npc import enabled as omni_enabled,OmniCrowd
+        self.omni=OmniCrowd(self.model,self.data) if omni_enabled() else None
         self.reset()
+        import os
+        self.chat=None;self.chat_focus=None;self.chat_command=None
+        if os.environ.get('G1_NPC_CHAT','0')=='1':
+            from .npc_world_link import WorldLink
+            self.chat=WorldLink()
+            from .npc_gestures import LocalGestureReference
+            for row in self.walkers:
+                c=row['controller']
+                limits=[self.model.jnt_range[self.model.joint('npc_'+row['resident'].name+'_'+name).id] for name in self.names]
+                row['chat_reference']=LocalGestureReference(row['nav'],self.names,limits)
     def reset(self):
+        if getattr(self,'omni',None) is not None:self.omni.reset()
+        if getattr(self,'husky',None) is not None:self.husky.reset()
+        if getattr(self,'chat',None) is not None:
+            from .npc_dialogue import Focus
+            self.chat.focus=Focus(grace=3.);self.chat.observer_focus.clear();self.chat.command=None;self.chat_focus=self.chat_command=None
+            for row in self.walkers:
+                row['chat_reference'].initial=row['chat_reference'].target=0.
+                row['chat_reference'].start=0.
         if getattr(self,"moves",None) is not None:self.moves.reset()
         if getattr(self,"microduck",None) is not None:self.microduck.reset()
         if getattr(self,"extra",None) is not None:self.extra.reset()
@@ -117,9 +139,24 @@ class Crowd:
             self.data.mocap_quat[ids]=(rot*Rotation.from_quat(quat[bids][:,[1,2,3,0]])).as_quat()[:,[3,0,1,2]]
     def prepare(self,t):
         tick=time.perf_counter();self.animate(t);self.boxing.prepare(t)
+        if self.chat is not None:
+            from .npc_attention import candidates
+            candidate,eligible=candidates(self.hero,self.walkers)
+            observers={};self.chat_target_position=self.data.qpos[:3].copy()
+            players=getattr(self.hero,'players',None)
+            if players is not None:
+                for i,_,heading,pitch in players.lobby.views():
+                    actor=players.rows[i];c=actor['controller'];c.viewer_heading=heading;c.viewer_pitch=pitch
+                    target,near=candidates(c,self.walkers,root_name=actor['prefix']+'pelvis')
+                    observers['player_'+str(i+1)]=dict(candidate=target,eligible=near,position=self.data.qpos[c.root_q:c.root_q+3].copy())
+            self.chat_focus,self.chat_command=self.chat.tick(candidate,eligible,'quest_head' if getattr(self.hero,'viewer_heading',None) is not None else 'torso',observers)
+            if self.chat_command and self.chat_command.get('observer') in observers:
+                self.chat_target_position=observers[self.chat_command['observer']]['position']
         if self.extra is not None:self.extra.prepare(t)
         if self.microduck is not None:self.microduck.prepare(t)
         if self.moves is not None:self.moves.prepare(t)
+        if self.husky is not None:self.husky.prepare(t)
+        if self.omni is not None:self.omni.prepare(t)
         positions=[self.data.qpos[:2]]+[self.data.qpos[row['controller'].root_q:row['controller'].root_q+2] for row in self.walkers]
         if self.extra is not None:positions += [self.data.qpos[row['controller'].root_q:row['controller'].root_q+2] for row in self.extra.rows]
         for index,row in enumerate(self.walkers):
@@ -138,8 +175,16 @@ class Crowd:
             near=any(np.linalg.norm(q[:2]-p)<(1.6 if j==0 else 1.25) for j,p in enumerate(positions) if j!=index+1)
             if near or row['fallen']:speed=0
             nav.set_command([speed,0,np.clip(1.3*error,-.45,.45)],t)
+            if self.chat is not None and self.chat_focus==r.name and not row['fallen']:
+                from .npc_attention import turn_command
+                nav.set_command(turn_command(q,self.chat_target_position,yaw),t)
             nav.tick(q,t,t,c.dt)
-            row['target']=c.compute_control(nav,t,infer=(self.tick+index)%2==0)
+            reference=nav
+            if self.chat is not None:
+                reference=row['chat_reference']
+                speaking=bool(self.chat_command and self.chat_command.get('npc')==r.name and self.chat_command.get('state')=='SPEAKING')
+                reference.set_state(speaking,t)
+            row['target']=c.compute_control(reference,t,infer=(self.tick+index)%2==0)
         self.tick+=1
         self.timings.append((time.perf_counter()-tick)*1000)
     def apply(self):
@@ -147,12 +192,16 @@ class Crowd:
         if self.extra is not None:self.extra.apply()
         if self.microduck is not None:self.microduck.apply()
         if self.moves is not None:self.moves.apply()
+        if self.husky is not None:self.husky.apply()
+        if self.omni is not None:self.omni.apply()
         for row in self.walkers:
             c=row['controller']
             self.data.ctrl[c.body_a]=np.clip((row['target']-self.data.qpos[c.body_q])*c.kp-self.data.qvel[c.body_v]*c.kd,-c.effort,c.effort)
     def status(self):
-        return dict(extra_residents=(self.extra.status() if self.extra else [])+(self.microduck.status() if self.microduck else [])+(self.moves.status() if self.moves else []),physical_boxers=len(self.boxing.rows),boxing_contact_steps=self.boxing.contact_steps,boxing_contact_duration_s=self.boxing.contact_steps*self.model.opt.timestep,boxing_peak_contact_n=self.boxing.peak_contact_n,boxers=[dict(name=r["resident"].name,fallen=r["fallen"],root_z=float(self.data.qpos[r["root_q"]+2])) for r in self.boxing.rows],physical_neighbours=len(self.walkers),motion_performers=len(self.performers),
+        return dict(extra_residents=(self.extra.status() if self.extra else [])+(self.microduck.status() if self.microduck else [])+(self.moves.status() if self.moves else [])+(self.husky.status() if self.husky else [])+(self.omni.status() if self.omni else []),physical_boxers=len(self.boxing.rows),boxing_contact_steps=self.boxing.contact_steps,boxing_contact_duration_s=self.boxing.contact_steps*self.model.opt.timestep,boxing_peak_contact_n=self.boxing.peak_contact_n,boxers=[dict(name=r["resident"].name,fallen=r["fallen"],root_z=float(self.data.qpos[r["root_q"]+2])) for r in self.boxing.rows],physical_neighbours=len(self.walkers),motion_performers=len(self.performers),
                     update_median_ms=float(np.median(self.timings)) if self.timings else None,
                     residents=[dict(name=row['resident'].name,role=row['resident'].role,fallen=row['fallen'],travel_m=row['distance'],completed_legs=row['legs'],xy=self.data.qpos[row['controller'].root_q:row['controller'].root_q+2].tolist()) for row in self.walkers])
     def close(self):
+        if self.moves is not None:self.moves.close()
+        if self.chat is not None:self.chat.close()
         for row in self.walkers:row['nav'].close()

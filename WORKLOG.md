@@ -1,5 +1,38 @@
 # Worklog
 
+## 2026-12-01 — native voice inside the existing Quest application
+
+- Added AudioRecord/AudioTrack, JNI/native voice controls and microphone
+  permission only upon RECORD, with stop/cancellation on pause/end. Head focus
+  selects a NPC; the conversation retains it while looking at the app controls.
+- Connected default district Quest launcher, world-aware worker and ADB reverse.
+  New APK chosen and checked at next normal launch, no installation/restart now.
+  Voice-worker failure cannot terminate the physical world.
+- Built isolated SDK copy offline, arm64 debug APK SHA256
+  52a36c6b6a621fea671b3da32ea1d88cfd9cb2ee219d92070fd02e98df2ddef8.
+  Decompressed APK scanned for real external key: absent. 61 targeted tests pass,
+  including existing desktop LAN regressions. Real Quest mic/speaker test pending
+  disconnected hardware; neural gestures and GPT-Live unchanged/planned.
+
+## 2026-12-01 — isolated NPC conversation branch
+
+- Implemented local-first voice browser workbench and an optional bounded Luna
+  text backend. Key read from external file without executing dotenv content;
+  no secrets/transcripts persisted in repository or server logs. Shared local
+  Git exclusions also protect env files in other worktrees.
+- Started existing remote voice/LLM user services and local SSH forwarders;
+  verified actual model qwen38-fable:q5, local TTS->ASR, and one explicitly
+  authorized API smoke: 131 input/36 output, estimated $0.0000311.
+- Added optional authenticated loopback focus/state IPC and SONIC attention
+  with local arm-reference fallback. Never changed live robot state or restarted
+  the user's world. Head direction uses existing Quest telemetry when fresh.
+- 41 targeted/regression tests pass; headless Chrome text/playback and fake
+  microphone release checked. Separate physical turn+gesture15s and shared
+  world1s smoke pass no falls/warnings; CPU exceeds20ms, no realtime claim.
+- ECHO-G/ProAct source/weights/licensing blockers documented. No heavy
+  downloads, learned gesture inference, Live session or Quest hardware test.
+  Reproduction and limits: handshake/NPC_CONVERSATION_RU.md.
+
 ## 2026-08-25
 
 - Confirmed the real deploy segment is `RB + Y`, `dance1_subject2_16s_faststart`, 16.24 s.
@@ -560,3 +593,12 @@ check on7916geom scene median/p95 .46/.55ms, no whole-world FPS claim.
 - Added LAN browser leases, input validation/sequence ordering, stale stop, own-robot reset, mouse/keyboard walk/run, FPV/chase JPEG and reconnect. Browser-only startup needs no Quest/D415. Normal launch defaults to zero desktop slots.
 - Passed 6 new tests, 19 world/assets/reset/navigation regressions, two-context Chrome checks and finite real CPU/CUDA host checks. CPU16s rollout: first player10.91m, stationary second0.072m drift, both upright, zero warnings. Camera outputs inspected in small scene and district.
 - Power-saver preserved. Small live CUDA host ~39Hz; full NPC + Quest performance gate not run. No user world/Quest restart and no training. Commands, policy hashes and limitations in handshake/DESKTOP_LAN_RU.md and local handshake_runs/desktop_lan/.
+
+## 2026-12-01 Sports catalogue and shared Quest/desktop/NPC world
+
+- Prepared all60 primary G1 Moves ONNX exports, SHA256-pinned,162.8MB outside Git. Full clip60/60 and three-cycle59/60 gates with seed0; B_AttackKarate stays one-shot. Four actor slots and off-thread local gallery; selection explicitly resets only selected actor.
+- Added physical HUSKY robot/board adapter and28m skating arena. Three360s seeds: >=6.20 laps, radius<=13.067m, no falls/warnings, wheel drive force0. Exact10.5m circle tracking not claimed; boundary command brakes instead of moving state.
+- Pinned OmniXtreme weights/model/reference. Native149s probe and common-data165s rollout pass, mean joint error0.082rad, reference height p95error0.049m. Uses original obs/action/envelope/friction code with one shared-world step, independent RNG; holds final target, explicit restart only.
+- Preserved parallel NPC voice/brain edits and APK integration. Added per-desktop observer validation, own talk leases, loopback-only NPC proxy, local text/audio reply panel in LAN game. Native Quest defaults remain backward compatible. Updated existing idle NPC service to desktop-observer protocol without restarting the physical world. No new paid API calls.
+-69 targeted regressions passed; sports startup --check passes. Two Chrome clients + all sports actors + mock local brain: PC1 focus and FAQ reply, PC2 cannot take lease, end closes conversation, gallery changes dancer. No NaN/warnings/failures in65.6s wall test. Heavy profile35.4s sim (~0.54RTF), performance limit documented rather than hidden by skipped physics.
+- Primary sources/revisions and deferred Go2 Atomic/DribbleBot/APEX/ice work documented in handshake/SPORTS_WORLD_RU.md. Private recordings, weights, keys and runtime logs remain outside commits.

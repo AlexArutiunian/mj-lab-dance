@@ -1,0 +1,151 @@
+"""Bounded, in-memory NPC conversations. No network or paid API at import/start."""
+from dataclasses import dataclass
+import math
+import secrets
+import threading
+import time
+
+
+@dataclass(frozen=True)
+class Persona:
+    name: str
+    role: str
+    greeting: str
+
+
+PERSONAS = {
+    'walker_blue': Persona('Синий консультант', 'консультант квартала', 'Привет! Я помогу сориентироваться в квартале. Что тебя интересует?'),
+    'walker_amber': Persona('Янтарный сосед', 'житель квартала', 'Привет! Как дела? Хочешь узнать о нашем районе?'),
+    'bartender': Persona('Бармен', 'бармен кафе', 'Привет! Добро пожаловать в кафе. Пока могу только поговорить: наливание ещё не подключено.'),
+}
+
+
+class Conversation:
+    """One talk lease, generation fencing and finite history, guarded across HTTP workers."""
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self.lock = threading.RLock()
+        self.session = None
+        self.generation = 0
+        self.history = []
+        self.state = 'IDLE'
+        self.updated = clock()
+        self.started = clock()
+        self.speech = None
+        self.playback = None
+
+    def expire(self):
+        with self.lock:
+            if self.playback is not None and self.speech and self.clock()-self.playback > self.speech['duration']+1:
+                self.playback = None
+                self.state = 'LISTENING'
+                self.updated = self.clock()
+            if self.session and ((self.state == 'LISTENING' and self.clock() - self.updated > 30) or self.clock() - self.started > 180):
+                self.end(self.session)
+
+    def begin(self, npc):
+        with self.lock:
+            self.expire()
+            if npc not in PERSONAS:
+                raise ValueError('Неизвестный NPC')
+            if self.session:
+                raise ValueError('Сначала завершите текущий разговор')
+            self.session = secrets.token_urlsafe(24)
+            self.npc = npc
+            self.observer = 'quest'
+            self.generation += 1
+            self.history = []
+            self.speech = self.playback = None
+            self.state = 'LISTENING'
+            self.updated = self.started = self.clock()
+            return self.session
+
+    def require(self, session):
+        self.expire()
+        if not self.session or not secrets.compare_digest(str(session), self.session):
+            raise ValueError('Разговор завершён или принадлежит другому клиенту')
+
+    def prepare(self, session, text):
+        with self.lock:
+            self.require(session)
+            if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+                raise ValueError('Ожидается текст от 1 до 2000 символов')
+            self.generation += 1
+            self.state = 'THINKING'
+            self.updated = self.clock()
+            return self.generation, self.npc, self.history[-12:] + [{'role': 'user', 'content': text.strip()}]
+
+    def complete(self, session, generation, messages, answer):
+        with self.lock:
+            self.require(session)
+            if generation != self.generation:
+                return False
+            self.history = (messages + [{'role': 'assistant', 'content': answer[:4000]}])[-12:]
+            self.state = 'LISTENING'
+            self.updated = self.clock()
+            return True
+
+    def interrupt(self, session):
+        with self.lock:
+            self.require(session)
+            self.generation += 1
+            self.state = 'LISTENING'
+            self.speech = self.playback = None
+            self.updated = self.clock()
+
+    def end(self, session):
+        with self.lock:
+            if self.session and secrets.compare_digest(str(session), self.session):
+                self.generation += 1
+                self.session = None
+                self.history = []
+                self.state = 'IDLE'
+                self.speech = self.playback = None
+
+    def set_playback(self, session, generation, playing):
+        with self.lock:
+            self.require(session)
+            if generation != self.generation or not self.speech:
+                raise ValueError('Stale playback')
+            self.playback = self.clock() if playing else None
+            self.state = 'SPEAKING' if playing else 'LISTENING'
+            self.updated = self.clock()
+
+
+def offline_reply(npc, text):
+    lower = text.lower()
+    if any(w in lower for w in ('налей', 'напит', 'кофе', 'заказ')):
+        return 'Физический навык приготовления и наливания пока не подключён. Могу поговорить или подсказать, что есть в мире.'
+    if any(w in lower for w in ('карт', 'район', 'где', 'куда')):
+        return 'В мире есть спортивный, сервисный и промышленный районы. Три района расположены вдоль главной улицы: сначала спортивный, затем сервисный и промышленный. В спортзале есть роботы, а в промышленном районе — склад.'
+    if any(w in lower for w in ('умеешь', 'сделай', 'иди', 'возьми')):
+        return 'Сейчас я могу общаться. Физические действия требуют отдельного доступного контроллера; я не буду обещать выполненное действие без подтверждения мира.'
+    if any(w in lower for w in ('привет', 'здравств')):
+        return PERSONAS[npc].greeting
+    return 'Я пока работаю в локальном режиме простых реплик. Могу рассказать о районах и доступных возможностях мира.'
+
+
+class Focus:
+    """Continuous visible head/forward focus, dwell and loss hysteresis; no audio start."""
+    def __init__(self, dwell=1., grace=.5):
+        self.dwell = dwell
+        self.grace = grace
+        self.candidate = None
+        self.since = 0.
+        self.selected = None
+        self.last_seen = -math.inf
+
+    def update(self, candidate, now):
+        if self.selected is not None and now-self.last_seen > self.grace:
+            self.selected = self.candidate = None
+            self.since = now
+        if candidate != self.candidate:
+            self.candidate, self.since = candidate, now
+        if candidate is not None:
+            if self.selected == candidate:
+                self.last_seen = now
+            elif self.selected is None and now - self.since >= self.dwell:
+                self.selected, self.last_seen = candidate, now
+        if now - self.last_seen > self.grace:
+            self.selected = None
+        return self.selected

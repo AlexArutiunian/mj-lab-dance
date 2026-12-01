@@ -311,6 +311,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                     head_steering.recenter(robot_yaw);recenter_at=None
                 head_view=head_steering.view(robot_yaw,now,carry_mode,manual_command[2] if now-manual_received<.3 else 0.,follow_body=bool(navigation is not None and navigation.mode))
                 tracker.viewer_heading=head_view[0] if head_view is not None and now-head_steering.received<.4 else None
+                tracker.viewer_pitch=head_view[1] if tracker.viewer_heading is not None else None
                 if autopilot is not None and paused:autopilot.command(tracker.data,robot_yaw,navigation.heading,now,paused=True)
                 if paused:
                     status='PAUSED BY USER'
@@ -463,7 +464,10 @@ def main():
     if args.crowd:
         from .crowd import Crowd
         tracker.crowd=Crowd(tracker)
-    lan=None;player_renderer=None
+    lan=None;player_renderer=None;skills_server=None
+    if args.crowd and tracker.crowd.moves is not None:
+        from .skills_server import SkillsServer
+        skills_server=SkillsServer(tracker.crowd.moves,omni=tracker.crowd.omni)
     if args.desktop_players:
         from .desktop_lan import Lobby,LanServer
         from .desktop_players import Players,PlayerRenderer
@@ -511,6 +515,8 @@ def main():
     sys.setswitchinterval(.001)
     worker=threading.Thread(target=control_loop,args=(tracker,args,sock,snapshot,lock,stop,navigation),daemon=True);worker.start()
     print(f'{args.backend} physics ready; UDP15562, {1/tracker.dt:.0f}Hz {args.policy_device} ONNX, buffer {args.delay*1000:.0f}ms',flush=True)
+    if skills_server:
+        skills_server.start();print('G1 Moves: http://127.0.0.1:8792/ (60 policies; explicit NPC reset)',flush=True)
     if lan:
         lan.start()
         addresses={'127.0.0.1'}
@@ -604,6 +610,7 @@ def main():
         if lan:lan.close()
         if player_renderer:player_renderer.close()
         if getattr(tracker,'players',None):tracker.players.close()
+        if skills_server:skills_server.close()
     if 'error' in snapshot:raise RuntimeError(snapshot['error'])
 
 

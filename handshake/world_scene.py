@@ -117,6 +117,14 @@ def compose_world(robot_xml,scene_path,second_house=False,district=False,crowd=F
         district_info["residents"]=add_residents(spec)
         from .extra_npcs import enabled,attach
         if enabled():district_info["residents"]+=attach(spec)
+        from .husky_npc import enabled as husky_enabled
+        if husky_enabled():
+            from .husky_npc import attach as attach_husky,add_track
+            district_info['residents']+=attach_husky(spec);add_track(spec)
+        from .omnixtreme_npc import enabled as omni_enabled
+        if omni_enabled():
+            from .omnixtreme_npc import attach as attach_omni
+            district_info['residents']+=attach_omni(spec)
     spec.visual.quality.shadowsize=2048
     spec.visual.map.znear=.01
     if district:spec.visual.map.zfar=300

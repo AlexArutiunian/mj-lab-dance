@@ -1,5 +1,9 @@
 # WearBench-G1
 
+[Спортивный профиль общего мира](handshake/SPORTS_WORLD_RU.md): 60 G1 Moves, HUSKY, OmniXtreme и Microduck вместе с Quest, ПК-игроками и диалогами NPC. `sh sports.sh`, с браузерными игроками: `G1_DESKTOP_PLAYERS=2 sh sports.sh`, без Quest: `sh sports.sh --pc`. Максимальный профиль пока работает медленнее реального времени.
+
+Голосовые NPC внутри G1Teleop: [нативные TALK/RECORD/END, локальный LLM/Whisper/Supertonic и опциональный API](handshake/NPC_CONVERSATION_RU.md). Подключены к обычному `sh run.sh`, новый APK собран для следующего запуска; текущий Quest не перезапускался. Проверка реального звука в шлеме и нейрожесты ещё не выполнены.
+
 [Вход с ПК по LAN-ссылке](handshake/DESKTOP_LAN_RU.md): `sh multiplayer.sh`; Quest вместе с двумя игроками: `G1_DESKTOP_PLAYERS=2 sh run.sh`. У каждого свой физический G1, WASD/мышь, ходьба/бег, первый и третий вид.
 
 Интеллект NPC в разработке: [локальные роли и память, GPT-6 Luna, GPT-Live-1.1 и общий бюджет API](handshake/NPC_BRAIN_SPEC_RU.md). Облако по умолчанию выключено; лимит проекта ещё не настроен.

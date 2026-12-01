@@ -29,6 +29,15 @@ def test_optional_capture_failure_warns_once_and_preserves_world(capsys):
     assert not capsys.readouterr().out
 
 
+def test_optional_npc_voice_failure_never_terminates_physics(capsys):
+    warned=set()
+    children=[('npc-voice',child(1)),('world',child(None))]
+    check_children(children,Path('/logs'),False,warned)
+    assert 'физический мир продолжает' in capsys.readouterr().out
+    check_children(children,Path('/logs'),False,warned)
+    assert not capsys.readouterr().out
+
+
 @pytest.mark.parametrize('name,required',[('capture',True),('world',False),('fullbody',False)])
 def test_required_process_failures_are_not_hidden(name,required):
     with pytest.raises(RuntimeError,match=name):

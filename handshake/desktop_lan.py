@@ -100,8 +100,10 @@ class Lobby:
         with self.condition: self.closed=True; self.condition.notify_all()
 
 class LanServer:
-    def __init__(self, lobby, host='0.0.0.0', port=8771):
+    def __init__(self, lobby, host='0.0.0.0', port=8771,npc_port=8791):
         self.lobby = lobby
+        from .desktop_npc import DesktopNpc
+        npc=DesktopNpc(lobby,npc_port)
         page = Path(__file__).with_name('desktop_lan.html').read_bytes()
         class Handler(BaseHTTPRequestHandler):
             protocol_version = 'HTTP/1.1'
@@ -125,7 +127,7 @@ class LanServer:
                     self.connection.settimeout(3)
                     self.allowed()
                     length=int(self.headers.get('Content-Length','0'))
-                    if not 0 < length <= 2048: raise ValueError('Размер команды')
+                    if not 0 < length <= (8192 if self.path.startswith('/npc/') else 2048): raise ValueError('Размер команды')
                     msg=json.loads(self.rfile.read(length))
                     if not isinstance(msg,dict): raise ValueError('Ожидается объект')
                     if self.path=='/join':
@@ -136,6 +138,8 @@ class LanServer:
                         self.reply(200,json.dumps(result).encode(),cookie=lease)
                     elif self.path=='/input':
                         self.reply(200,json.dumps(lobby.input(self.lease(),msg)).encode())
+                    elif self.path.startswith('/npc/'):
+                        self.reply(200,json.dumps(npc.forward(self.lease(),self.path.removeprefix('/npc/'),msg)).encode())
                     else: self.reply(404,b'{}')
                 except (PermissionError,OverflowError,ValueError,TypeError) as error:
                     self.reply(403 if isinstance(error,PermissionError) else 409 if isinstance(error,OverflowError) else 400,
@@ -146,6 +150,8 @@ class LanServer:
                     self.allowed()
                     if self.path in ('/','/favicon.ico'):
                         self.reply(200,page,'text/html; charset=utf-8'); return
+                    if self.path=='/npc/state':
+                        self.reply(200,json.dumps(npc.forward(self.lease(),'state')).encode());return
                     if urlsplit(self.path).path!='/video': self.reply(404,b'{}'); return
                     lease=self.lease(); i=lobby.index(lease)
                     self.send_response(200)
@@ -165,6 +171,7 @@ class LanServer:
                         self.wfile.flush()
                     self.close_connection=True
                 except PermissionError as error: self.reply(403,json.dumps(dict(error=str(error))).encode())
+                except ValueError as error:self.reply(400,json.dumps(dict(error=str(error)),ensure_ascii=False).encode())
                 except (BrokenPipeError,ConnectionResetError,TimeoutError): pass
         self.server = ThreadingHTTPServer((host,port), Handler)
         self.server.daemon_threads=True

@@ -13,7 +13,8 @@ def world():
       <body name="arm"><joint name="hero_joint"/><geom type="sphere" size=".02" mass=".1"/></body></body>
     </worldbody><actuator><motor name="hero_motor" joint="hero_joint"/></actuator></mujoco>''')
     attach(s);m=s.compile();d=mujoco.MjData(m);crowd=MovesCrowd(m,d)
-    return m,d,crowd
+    yield m,d,crowd
+    crowd.close()
 
 
 def test_prepare_and_apply_preserve_shared_physical_state(world):
@@ -43,3 +44,40 @@ def test_physical_dance_profile_filters_only_decorative_dancers(monkeypatch):
     assert len(before)-len(after)==sum(r.role=='dance' for r in before)
     assert tuple(r for r in before if r.role!='dance')==after
     assert any(r.role=='spar' for r in after)
+
+
+def test_catalogue_and_explicit_selection_preserve_other_state(world):
+    import time
+    from .g1_moves_npc import CLIPS
+    from collections import Counter
+    assert Counter(c for c,n in CLIPS.values())=={'dance':28,'karate':27,'bonus':5}
+    m,d,crowd=world
+    with pytest.raises(ValueError):crowd.request('moves_dancer_a','M_Move1',True)
+    with pytest.raises(ValueError):crowd.request('moves_dancer_a','J_Dance2_Salsa',False)
+    before=d.qpos.copy();vel=d.qvel.copy();t=d.time
+    crowd.request('moves_dancer_a','J_Dance2_Salsa',True)
+    np.testing.assert_array_equal(d.qpos,before)
+    for _ in range(500):
+        crowd.poll_request()
+        if crowd.menu_status()['state']!='loading':break
+        time.sleep(.002)
+    assert crowd.menu_status()['state']=='started'
+    c=next(c for c in crowd.rows if c.name=='moves_dancer_a')
+    assert c.clip=='J_Dance2_Salsa' and d.time==t
+    own=np.r_[np.arange(c.root_q,c.root_q+7),c.qa];mask=np.ones(m.nq,bool);mask[own]=False
+    np.testing.assert_array_equal(d.qpos[mask],before[mask])
+    maskv=np.ones(m.nv,bool);maskv[c.root_v:c.root_v+6]=False;maskv[c.va]=False
+    np.testing.assert_array_equal(d.qvel[maskv],vel[maskv])
+
+
+def test_gallery_http_requires_explicit_reset(world):
+    import json,urllib.request,urllib.error
+    from .skills_server import SkillsServer
+    m,d,crowd=world;s=SkillsServer(crowd,port=0);s.start()
+    base='http://127.0.0.1:'+str(s.server.server_port)
+    try:
+        with urllib.request.urlopen(base+'/catalog') as r:assert len(json.load(r)['clips'])==60
+        request=urllib.request.Request(base+'/perform',data=json.dumps(dict(npc='moves_dancer_a',clip='J_Dance2_Salsa')).encode())
+        with pytest.raises(urllib.error.HTTPError):urllib.request.urlopen(request)
+        assert crowd.menu_status()['state']=='idle'
+    finally:s.close()
