@@ -526,3 +526,8 @@ See [controls, software limits and measurements](../handshake/AUTOPILOT_RU.md#б
 After USB reconnect, final render-cadence build launched successfully.
 Late live samples: 33.7..40.3 control Hz (0.67..0.81x). Full realtime is
 still not reached. Session left running with all 19 NPCs.
+
+
+### 2026-12-01: снижение лишней нагрузки браузерного FPV
+
+Кэш индексов собственных визуальных геометрий головы заменяет полный обход сцены при каждом FPV-кадре. Проверяются перестановка и исчезновение геометрий; маски коллизий не меняются. Для CPU-планировщика SONIC отключено активное ожидание потоков ONNX Runtime. Частоты физики и политик сохранены. Девять unittest-проверок (scene_geom_hider, session_camera, desktop_lan, desktop_npc, npc_native) прошли. Изменения вступают в силу при следующем запуске; прирост скорости общего мира пока не измерен. Галерея 60 навыков: http://127.0.0.1:8792/ (28 танцев, 27 карате, 5 дополнительных).

@@ -608,3 +608,8 @@ check on7916geom scene median/p95 .46/.55ms, no whole-world FPS claim.
 - Fixed USB preference and removed am-start -W: XR first-frame wait no longer aborts all physics/PC clients. Handle timeout with process probe and keep the shared session alive. Actual device log: launch blocked by Horizon OS system dialog; no blind confirmation sent.
 - Sports defaults compact population and Omni disabled; --full restores previous maximum roster. All60 G1 Moves remain in gallery. LAN links surfaced in launcher terminal.
 - Unoccupied avatars keep50Hz SONIC but skip unnecessary locomotion planner until joined. Three60s seeds upright/no warnings, extra seed0 displacement1.7cm. Constant-PD experiment fell and was discarded; no physics/feedback freezes shipped. Live Quest lightweight performance still to be measured.
+
+
+### 2026-12-01: снижение лишней нагрузки браузерного FPV
+
+Кэш индексов собственных визуальных геометрий головы заменяет полный обход сцены при каждом FPV-кадре. Проверяются перестановка и исчезновение геометрий; маски коллизий не меняются. Для CPU-планировщика SONIC отключено активное ожидание потоков ONNX Runtime. Частоты физики и политик сохранены. Девять unittest-проверок (scene_geom_hider, session_camera, desktop_lan, desktop_npc, npc_native) прошли. Изменения вступают в силу при следующем запуске; прирост скорости общего мира пока не измерен. Галерея 60 навыков: http://127.0.0.1:8792/ (28 танцев, 27 карате, 5 дополнительных).

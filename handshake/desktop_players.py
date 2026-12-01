@@ -117,6 +117,19 @@ class Players:
                 for i,row in enumerate(self.rows)]
 
 
+class SceneGeomHider:
+    """Hide a few visual geoms without scanning the entire city every frame."""
+    def __init__(self,ids):self.ids=frozenset(map(int,ids));self.cached=None;self.count=-1
+    def hide(self,scene):
+        valid=self.cached is not None and self.count==scene.ngeom and len(self.cached)==len(self.ids)
+        if valid:
+            valid=all(scene.geoms[index].objtype==mujoco.mjtObj.mjOBJ_GEOM and scene.geoms[index].objid==gid for gid,index in self.cached.items())
+        if not valid:
+            self.cached={g.objid:index for index,g in enumerate(scene.geoms[:scene.ngeom]) if g.objtype==mujoco.mjtObj.mjOBJ_GEOM and g.objid in self.ids}
+            self.count=scene.ngeom
+        for index in self.cached.values():scene.geoms[index].rgba[3]=0
+
+
 class PlayerRenderer:
     def __init__(self,players,width=960,height=540):
         self.players=players;self.lobby=players.lobby;self.width=width;self.height=height
@@ -126,6 +139,14 @@ class PlayerRenderer:
         self.renderer=mujoco.Renderer(model,height=height,width=width)
         self.camera=mujoco.MjvCamera();self.option=mujoco.MjvOption()
         self.option.geomgroup[0]=0;self.option.geomgroup[3:5]=0;self.option.geomgroup[5]=1
+        head_meshes={i for i in range(model.nmesh) if model.mesh(i).name.endswith('head_link')}
+        self.head_hiders=[]
+        for row in players.rows:
+            root=model.body(row['prefix']+'pelvis').id
+            ids=[i for i in range(model.ngeom) if model.geom_type[i]==mujoco.mjtGeom.mjGEOM_MESH
+                 and model.geom_dataid[i] in head_meshes and model.body_rootid[model.geom_bodyid[i]]==root
+                 and self.option.geomgroup[model.geom_group[i]]]
+            self.head_hiders.append(SceneGeomHider(ids))
         self.last=0.
 
     def render(self,data,state,fps=15):
@@ -141,13 +162,8 @@ class PlayerRenderer:
             self.renderer.update_scene(data,camera=self.camera,scene_option=self.option)
             if view=='first':
                 fpv_camera(self.renderer.scene,model,data,self.width,self.height,(yaw,pitch),body_name=prefix+'torso_link')
-                # Hide only this avatar's head in the visual scene, not collisions.
-                for g in self.renderer.scene.geoms[:self.renderer.scene.ngeom]:
-                    if g.objtype==mujoco.mjtObj.mjOBJ_GEOM and g.objid>=0:
-                        mesh=int(model.geom_dataid[g.objid])
-                        if (model.geom_type[g.objid]==mujoco.mjtGeom.mjGEOM_MESH and mesh>=0
-                            and model.mesh(mesh).name.endswith('head_link')
-                            and model.body_rootid[model.geom_bodyid[g.objid]]==model.body(prefix+'pelvis').id):g.rgba[3]=0
+                # Only this avatar's visual head; never alter model/collision masks.
+                self.head_hiders[i].hide(self.renderer.scene)
             elif keep_camera_inside_room(model,data,self.camera,self.renderer.scene,root_name=prefix+'pelvis'):
                 self.renderer.update_scene(data,camera=self.camera,scene_option=self.option)
             self.renderer.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW]=False

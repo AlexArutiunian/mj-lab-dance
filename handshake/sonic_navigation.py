@@ -45,6 +45,8 @@ class Plan:
 class NeuralPlanner:
     def __init__(self,path=PLANNER):
         opts=ort.SessionOptions();opts.intra_op_num_threads=2;opts.inter_op_num_threads=1
+        opts.add_session_config_entry('session.intra_op.allow_spinning','0')
+        opts.add_session_config_entry('session.inter_op.allow_spinning','0')
         self.session=ort.InferenceSession(str(path),sess_options=opts,providers=['CPUExecutionProvider'])
         self.last_ms=0.
     def generate(self,context,speed,movement,heading,mode):
