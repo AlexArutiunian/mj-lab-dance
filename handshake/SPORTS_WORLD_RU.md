@@ -97,3 +97,5 @@ MUJOCO_GL=egl OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
 ```
 
 Метрики и кадры не коммитятся: `handshake_runs/moves_catalog`, `husky_city`, `omni_shared_hold`, `unified_world`. Краткий результат по всем 60 клипам сохранён в `g1_moves_qualification.json`. Фикстура `check_unified_world.py` использует два браузерных места, отдельный mock brain, явную начальную расстановку для проверки диалога и временные порты. Текущая пользовательская сессия для этих проверок не перезапускалась.
+
+Проверка браузеров общей фикстуры: запусти `check_unified_world` с флагами спортивных NPC и `G1_NPC_CHAT=1`, перенаправив stdout/stderr в `handshake_runs/unified_world/server.log`; в другом терминале выполни `~/.venvs/instanthmr/bin/python -m handshake.check_unified_browser`. Фикстура работает ограниченное время, поэтому браузерный тест запускается сразу после неё. Требуются локальный Google Chrome и Playwright.
