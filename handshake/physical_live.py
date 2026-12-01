@@ -304,6 +304,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                             hands.append((stamp/1e9,values[36:].copy()))
             except BlockingIOError:pass
             if now>=deadline:
+                previous_frames=tracker.frames
                 tick_deadline=deadline;deadline=max(deadline+tracker.dt,now-.05)
                 robot_yaw=Rotation.from_quat(tracker.data.qpos[[4,5,6,3]]).as_euler('xyz')[2]
                 if recenter_at is not None and now>=recenter_at:
@@ -376,13 +377,16 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                             # a navigation-to-pose transition. Keep physics intact.
                             clock.reset();resume_pose=True;pose_source=None
                             status='BUFFERING REFERENCE'
+                if getattr(tracker,'players',None) and not paused and tracker.frames==previous_frames:
+                    tracker.step_hold()
                 if nav_blocked and navigation.mode==0:status=nav_blocked
                 if bar is not None:bar.update(tracker.data)
-                with lock:snapshot.update(speed_m_s=float(np.linalg.norm(tracker.data.qvel[:2])),bar=bar.state() if bar else None,mocap_pos=tracker.data.mocap_pos.copy(),mocap_quat=tracker.data.mocap_quat.copy(),q=tracker.data.qpos.copy(),state=status,frames=tracker.frames,fallen=tracker.fallen,hz=hz,
+                with lock:snapshot.update(players=tracker.players.status() if getattr(tracker,'players',None) else None,v=tracker.data.qvel.copy(),speed_m_s=float(np.linalg.norm(tracker.data.qvel[:2])),bar=bar.state() if bar else None,mocap_pos=tracker.data.mocap_pos.copy(),mocap_quat=tracker.data.mocap_quat.copy(),q=tracker.data.qpos.copy(),state=status,frames=tracker.frames,fallen=tracker.fallen,hz=hz,
                                           delay=effective_delay,minimum_delay=clock.minimum_delay,paused=paused,carry_mode=carry_mode,head_view=head_view)
             if now-last_report>=1:
                 hz=(tracker.frames-last_frames)/(now-last_report)
                 state=dict(timestamp=now,backend=args.backend,state=status,frames=tracker.frames,fallen=tracker.fallen,
+                    players=tracker.players.status() if getattr(tracker,'players',None) else None,
                     crowd=tracker.crowd.status() if getattr(tracker,'crowd',None) else None,
                     autopilot=autopilot.status() if autopilot else dict(enabled=False),operator_age_s=float(now-last_operator_received) if np.isfinite(last_operator_received) else None,
                     mode=mode,paused=paused,carry_mode=carry_mode,head_view=head_view,policy_device=getattr(tracker,'device','cpu'),navigation_mode=navigation.mode if navigation else 0,
@@ -434,7 +438,13 @@ def main():
     p.add_argument('--navigation',action='store_true',help='enable SONIC neural planner and Quest stick commands')
     p.add_argument('--status-file',default='/tmp/g1_physics_live.json')
     p.add_argument('--policy-device',choices=['cpu','cuda'],default='cpu')
+    p.add_argument('--desktop-players',type=int,default=int(__import__('os').environ.get('G1_DESKTOP_PLAYERS','0')))
+    p.add_argument('--lan-port',type=int,default=8771)
+    p.add_argument('--desktop-only',action='store_true',help='render browser views only; no Quest video feeds')
     args=p.parse_args()
+    if not 0<=args.desktop_players<=4:raise ValueError('desktop-players must be 0..4')
+    if args.desktop_players and (args.backend!='sonic' or not args.scene or not args.navigation):
+        raise ValueError('Desktop players require SONIC navigation and a scene')
     if args.autopilot and (args.backend!='sonic' or not args.scene or not args.navigation):
         raise ValueError('Autopilot requires SONIC navigation and a scene')
     if args.crowd and (not args.district or args.backend!='sonic'):raise ValueError('Crowd requires SONIC district')
@@ -443,7 +453,7 @@ def main():
         tracker=TwistTracker()
     elif args.backend=='sonic':
         from .sonic_tracker import SonicTracker
-        tracker=SonicTracker(inspire=True,device=args.policy_device,scene=args.scene,second_house=args.second_house,physics_dt=args.physics_dt,district=args.district,crowd=args.crowd)
+        tracker=SonicTracker(inspire=True,device=args.policy_device,scene=args.scene,second_house=args.second_house,physics_dt=args.physics_dt,district=args.district,crowd=args.crowd,desktop_players=args.desktop_players)
     else:tracker=GeneralTracker(args.proto)
     if args.spawn is not None:
         if args.backend!='sonic' or not np.isfinite(args.spawn).all():raise ValueError('Spawn needs SONIC and finite X/Y/yaw')
@@ -453,6 +463,13 @@ def main():
     if args.crowd:
         from .crowd import Crowd
         tracker.crowd=Crowd(tracker)
+    lan=None;player_renderer=None
+    if args.desktop_players:
+        from .desktop_lan import Lobby,LanServer
+        from .desktop_players import Players,PlayerRenderer
+        lobby=Lobby(args.desktop_players)
+        tracker.players=Players(tracker,lobby)
+        lan=LanServer(lobby,port=args.lan_port)
     horizon=float(max(tracker.steps)*tracker.dt)
     if args.delay<horizon+.02:raise ValueError('Buffer delay must cover future horizon plus transport margin')
     sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);sock.bind(('127.0.0.1',args.port));sock.setblocking(False)
@@ -472,6 +489,8 @@ def main():
                 if tracker.model.geom_group[index]==1:tracker.model.geom_group[index]=5
         visual_options.geomgroup[5]=1;fpv_options.geomgroup[5]=0
     renderer=mujoco.Renderer(tracker.model,height=720,width=400)
+    if args.desktop_players:
+        player_renderer=PlayerRenderer(tracker.players)
     writer=FrameWriter(720,400,name=args.frame_name)
     fpv_renderer=mujoco.Renderer(tracker.model,height=args.fpv_height,width=args.fpv_width) if args.fpv else None
     fpv_writer=FrameWriter(args.fpv_height,args.fpv_width,name=args.fpv_name) if args.fpv else None
@@ -492,6 +511,15 @@ def main():
     sys.setswitchinterval(.001)
     worker=threading.Thread(target=control_loop,args=(tracker,args,sock,snapshot,lock,stop,navigation),daemon=True);worker.start()
     print(f'{args.backend} physics ready; UDP15562, {1/tracker.dt:.0f}Hz {args.policy_device} ONNX, buffer {args.delay*1000:.0f}ms',flush=True)
+    if lan:
+        lan.start()
+        addresses={'127.0.0.1'}
+        probe=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+        try:
+            probe.connect(('192.0.2.1',9));addresses.add(probe.getsockname()[0])
+        except OSError:pass
+        finally:probe.close()
+        for address in sorted(addresses):print(f'LAN ({args.desktop_players} players): http://{address}:{args.lan_port}/#{lobby.token}',flush=True)
     try:
         while not stop.is_set() and (not args.seconds or time.monotonic()-start<args.seconds):
             now=time.monotonic()
@@ -524,11 +552,13 @@ def main():
                 if command[0]==3:
                     sock.sendto(b'G1RS',('127.0.0.1',args.port));continue
                 orbit.apply(*command)
-            render_due=now-last_render>=1/args.render_fps
-            fpv_due=fpv_renderer is not None and now-last_fpv>=1/args.fpv_fps
-            if render_due or fpv_due:
+            render_due=not args.desktop_only and now-last_render>=1/args.render_fps
+            fpv_due=not args.desktop_only and fpv_renderer is not None and now-last_fpv>=1/args.fpv_fps
+            player_due=player_renderer is not None and now-player_renderer.last>=1/15 and bool(lobby.views())
+            if render_due or fpv_due or player_due:
                 with lock:state=snapshot.copy()
                 visual.qpos[:]=state['q']
+                if 'v' in state:visual.qvel[:]=state['v']
                 if 'mocap_pos' in state:
                     visual.mocap_pos[:]=state['mocap_pos'];visual.mocap_quat[:]=state['mocap_quat']
                 mujoco.mj_kinematics(tracker.model,visual);mujoco.mj_comPos(tracker.model,visual);mujoco.mj_camlight(tracker.model,visual)
@@ -564,12 +594,16 @@ def main():
                         fpv_renderer.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW]=False
                         draw_bar(fpv_renderer.scene,tracker.model,visual,state.get('bar'))
                     fpv_writer.write(fpv_renderer.render());last_fpv=now
+                if player_renderer:player_renderer.render(visual,state)
             time.sleep(.001)
     except KeyboardInterrupt:pass
     finally:
         stop.set();worker.join(timeout=5);sock.close();controls.close();renderer.close();writer.close()
         if fpv_renderer:fpv_renderer.close();fpv_writer.close()
         if navigation:navigation.close()
+        if lan:lan.close()
+        if player_renderer:player_renderer.close()
+        if getattr(tracker,'players',None):tracker.players.close()
     if 'error' in snapshot:raise RuntimeError(snapshot['error'])
 
 

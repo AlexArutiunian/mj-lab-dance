@@ -69,8 +69,11 @@ def house_spec(path):
     return spec,restored
 
 
-def compose_world(robot_xml,scene_path,second_house=False,district=False,crowd=False):
+def compose_world(robot_xml,scene_path,second_house=False,district=False,crowd=False,desktop_players=0):
     spec=mujoco.MjSpec.from_string(robot_xml)
+    if desktop_players:
+        from .desktop_players import attach_players
+        attach_players(spec,desktop_players)
     house,doors=house_spec(scene_path)
     # Face the exterior entrance towards the street. Source houses use -Y
     # as their front normal; -90 degrees makes this -X in our world.
@@ -137,9 +140,9 @@ def configure_fpv(model):
     return body
 
 
-def fpv_camera(scene,model,data,width=960,height=540,look=None):
+def fpv_camera(scene,model,data,width=960,height=540,look=None,body_name='torso_link'):
     """Set both GL cameras directly; no look-at orbit and no ambiguous Euler axes."""
-    body=configure_fpv(model)
+    body=model.body(body_name).id
     rot=data.xmat[body].reshape(3,3)
     position=data.xpos[body]+rot@np.array([.13,0,.34])
     forward=rot[:,0];up=rot[:,2]
@@ -159,7 +162,7 @@ def fpv_camera(scene,model,data,width=960,height=540,look=None):
     return position
 
 
-def keep_camera_inside_room(model,data,camera,scene):
+def keep_camera_inside_room(model,data,camera,scene,root_name='pelvis'):
     """Keep the camera volume on the torso side of visible environment surfaces.
 
     District buildings use group 1, sourced house proxies groups 3/4. Query
@@ -173,7 +176,7 @@ def keep_camera_inside_room(model,data,camera,scene):
     right=np.cross(direction,[0.,0.,1.])
     if np.linalg.norm(right)<1e-6:right=np.array([1.,0.,0.])
     right/=np.linalg.norm(right);up=np.cross(right,direction)
-    try:hero=model.body('pelvis').id
+    try:hero=model.body(root_name).id
     except KeyError:hero=-1
     groups=np.array([1,1,0,1,1,1],np.uint8)
     limit=desired;hit=np.array([-1],np.int32)

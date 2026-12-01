@@ -553,3 +553,10 @@ no hero/newNPC falls. CPU p50/p95 72/371ms fails20ms; CUDA/Quest NOT_RUN.
 Microduck endurance3x360s passes: 12legs=3 routes,20 squat cycles, no
 falls/warnings, ~53.7m walk and ~.6m sitter drift per run. Camera collision
 check on7916geom scene median/p95 .46/.55ms, no whole-world FPS claim.
+
+## 2026-12-01 LAN desktop multiplayer
+
+- Added optional physical G1 player slots, shared SONIC sessions and independent history/nav. One existing physics owner advances every actor. No animated substitutes or root-state movement.
+- Added LAN browser leases, input validation/sequence ordering, stale stop, own-robot reset, mouse/keyboard walk/run, FPV/chase JPEG and reconnect. Browser-only startup needs no Quest/D415. Normal launch defaults to zero desktop slots.
+- Passed 6 new tests, 19 world/assets/reset/navigation regressions, two-context Chrome checks and finite real CPU/CUDA host checks. CPU16s rollout: first player10.91m, stationary second0.072m drift, both upright, zero warnings. Camera outputs inspected in small scene and district.
+- Power-saver preserved. Small live CUDA host ~39Hz; full NPC + Quest performance gate not run. No user world/Quest restart and no training. Commands, policy hashes and limitations in handshake/DESKTOP_LAN_RU.md and local handshake_runs/desktop_lan/.

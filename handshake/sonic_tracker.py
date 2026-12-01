@@ -16,7 +16,7 @@ ENCODER_DIMS=[4,290,290,60,6,120,120,9,12,288,24,24]
 
 
 class SonicTracker:
-    def __init__(self,repo=Path('/home/al/Github/GR00T-WholeBodyControl'),inspire=False,device='cpu',scene=None,second_house=False,physics_dt=.001,district=False,crowd=False):
+    def __init__(self,repo=Path('/home/al/Github/GR00T-WholeBodyControl'),inspire=False,device='cpu',scene=None,second_house=False,physics_dt=.001,district=False,crowd=False,desktop_players=0):
         self.repo=repo;self.bundle=Path('/home/al/.cache/g1-policies/sonic-low-latency/low_latency')
         spec=yaml.safe_load((self.bundle/'observation_config.yaml').read_text())
         expected=['encoder_mode_4','motion_joint_positions_10frame_step1','motion_joint_velocities_10frame_step1',
@@ -60,7 +60,7 @@ class SonicTracker:
         if scene is None:self.model=mujoco.MjModel.from_xml_string(model_xml)
         else:
             from .world_scene import compose_world
-            self.model,self.world_info=compose_world(model_xml,scene,second_house,district=district,crowd=crowd)
+            self.model,self.world_info=compose_world(model_xml,scene,second_house,district=district,crowd=crowd,desktop_players=desktop_players)
 
         self.body_q=np.array([self.model.joint(n).qposadr[0] for n in body_names])
         self.body_v=np.array([self.model.joint(n).dofadr[0] for n in body_names])
@@ -96,6 +96,7 @@ class SonicTracker:
         mujoco.mj_forward(self.model,self.data)
         self._reset_feedback(q)
         if getattr(self,"crowd",None) is not None:self.crowd.reset()
+        if getattr(self,"players",None) is not None:self.players.reset()
     def _reset_feedback(self,q):
         self.finger_target=np.zeros(24)
         self.last_action=np.zeros(29);self.history=deque(maxlen=10)
@@ -154,12 +155,28 @@ class SonicTracker:
         begin=time.perf_counter()
         pd_target=self.compute_control(buffer,t)
         after_hero=time.perf_counter()
+        self._advance_physics(pd_target,begin,after_hero)
+
+    def step_hold(self):
+        """Keep the shared world alive if only the Quest reference is absent.
+
+        Retain the last bounded hero motor target, not its pose in space.
+        Desktop input and all contacts continue through the same physics owner.
+        Global pause never calls this method.
+        """
+        begin=time.perf_counter()
+        target=self.default+self.last_action[np.argsort(ISAAC_TO_MJ)]*self.scale
+        self._advance_physics(target,begin,begin)
+
+    def _advance_physics(self,pd_target,begin,after_hero):
         if getattr(self,"crowd",None) is not None:self.crowd.prepare(self.data.time)
+        if getattr(self,"players",None) is not None:self.players.prepare(self.data.time)
         after_crowd=time.perf_counter()
         for _ in range(self.physics_substeps):
             self.data.ctrl[self.body_a]=np.clip((pd_target-self.data.qpos[self.body_q])*self.kp-self.data.qvel[self.body_v]*self.kd,-self.effort,self.effort)
             if self.inspire:self.data.ctrl[self.finger_a]=self.finger_target
             if getattr(self,"crowd",None) is not None:self.crowd.apply()
+            if getattr(self,"players",None) is not None:self.players.apply()
             mujoco.mj_step(self.model,self.data)
             if getattr(self,"crowd",None) is not None:self.crowd.boxing.contacts()
         if not hasattr(self,'stage_timings'):self.stage_timings=deque(maxlen=100)

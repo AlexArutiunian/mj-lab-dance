@@ -1,5 +1,14 @@
 # Project status
 
+2026-12-01 LAN desktop players: optional two-player browser host and shared
+Quest-world integration. Shared SONIC weights, independent histories/planners,
+one physics owner; own reset, stale-input stop, FPV/chase cameras. Six new
+tests and 19 regressions pass; two Chrome contexts and real CPU/CUDA host
+checked. Physical 16s walk/run/stop rollout: no falls/warnings, player1 travel
+10.91m, stationary player2 drift0.072m. Small CUDA host ~39Hz in power-saver;
+full NPC city + Quest performance NOT_RUN. Default desktop count0.
+See [LAN setup and limits](../handshake/DESKTOP_LAN_RU.md).
+
 2026-12-01 G1 Moves optional profile: two physical dancers replace only
 visual dancers; third G1 performs karate. Three dance and two karate
 policies prepared, primary160D exports use privileged sim state. Source
