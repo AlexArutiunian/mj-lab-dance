@@ -261,9 +261,12 @@ def main():
     env.setdefault('DISPLAY', ':0')
     env.setdefault('XAUTHORITY', '/run/user/1000/gdm/Xauthority')
     env.setdefault('MUJOCO_GL', 'egl')
+    env["G1_QUEST_BUFFER_PORT"]="10087"
     gmr_env = env.copy()
     gmr_env['PYTHONPATH'] = '/home/al/Github/neurohumanoid_RL_retargeting_g1/retargeting/GMR:' + str(ROOT)
     commands = [
+        ("quest-tracking", [paths[0], "-u", "-m", "handshake.quest_tracking_hub", "--quest-host", args.host], env),
+        ("quest-arms", [paths[1], "-u", "-m", "handshake.quest_upper_live"], env),
         ('sorter', [paths[1], '-u', '-m', 'handshake.sorter_live', '--full-body', '--stabilize', '--workspace', 'fullbody', '--calibration',str(calibration), '--input-port', '15559', '--output-port', '15561'], env),
         ('fullbody', [paths[2], '-u', '-m', 'handshake.fullbody_live', '--calibration',str(calibration), '--physics', '--stabilize', '--feet-orientation'], gmr_env),
         ('world', ['bash', 'handshake/run_world.sh'] + (['--spawn',*map(str,args.spawn)] if args.spawn is not None else []), env),
@@ -295,7 +298,7 @@ def main():
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, interrupted)
     print('Запускаю сессию. Логи:', logs)
-    print('Quest — в Wi-Fi сети ноутбука. '+('D415 обнаружена.' if use_camera else 'Без D415: ходьба и NPC доступны; POSE и трекинг рук/тела требуют камеры.'))
+    print('Quest — в Wi-Fi сети ноутбука. '+('D415 обнаружена.' if use_camera else 'Без D415: ходьба, NPC и руки Quest (X / CARRY) доступны; POSE ног/тела требует камеры.'))
     try:
         for name, cmd, child_env in commands:
             out = open(logs / (name + '.log'), 'w')

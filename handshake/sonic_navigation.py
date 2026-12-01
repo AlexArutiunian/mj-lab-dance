@@ -212,6 +212,7 @@ class NavigationUpperBody:
     def __init__(self,navigation,current,max_speed=1.5):
         self.navigation=navigation
         self.upper=np.asarray(current,float)[19:36].copy()
+        self.arms_only=False
         self.max_speed=max_speed
         self.blend_from=1.;self.blend_to=1.;self.blend_start=0.;self.blend_duration=.8
     def weight(self,t):
@@ -225,12 +226,20 @@ class NavigationUpperBody:
     def update(self,target,dt):
         target=np.asarray(target,float)
         if target.shape!=(36,) or not np.isfinite(target).all():return False
+        self.arms_only=False
         self.upper+=np.clip(target[19:36]-self.upper,-self.max_speed*dt,self.max_speed*dt)
+        return True
+    def update_arms(self,target,dt):
+        target=np.asarray(target,float)
+        if target.shape!=(14,) or not np.isfinite(target).all():return False
+        self.arms_only=True
+        self.upper[3:]+=np.clip(target-self.upper[3:],-self.max_speed*dt,self.max_speed*dt)
         return True
     def at(self,t):
         q,v=self.navigation.at(t);q=q.copy();v=v.copy()
         weight,rate=self.weight(t)
-        difference=self.upper-q[19:36]
-        v[12:29]=(1-weight)*v[12:29]+rate*difference
-        q[19:36]+=weight*difference
+        start=3 if self.arms_only else 0
+        difference=self.upper[start:]-q[19+start:36]
+        v[12+start:29]=(1-weight)*v[12+start:29]+rate*difference
+        q[19+start:36]+=weight*difference
         return q,v

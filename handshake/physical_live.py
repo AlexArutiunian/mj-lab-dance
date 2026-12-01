@@ -162,6 +162,7 @@ def reset_scene_state(tracker,navigation,hard,now):
 
 def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
     """Own physics state; publish snapshots without blocking on image rendering."""
+    quest_upper=None;quest_upper_at=-np.inf
     buffer=ReferenceBuffer();hands=deque(maxlen=200);horizon=max(tracker.steps)*tracker.dt;mode='live'
     clock=ReferenceClock(args.delay,tracker.dt,horizon)
     deadline=time.monotonic();last_report=deadline;last_frames=tracker.frames;hz=0.
@@ -214,6 +215,7 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                         if bar is not None and raw==b'G1RW':bar.reset()
                         paused=True;resume_pose=False;nav_exit=False;nav_blocked=None
                         carry_mode=False;nav_upper=None;pose_source=None
+                        quest_upper=None;quest_upper_at=-np.inf
                         buffer=ReferenceBuffer();hands.clear();clock.reset();head_steering.reset()
                         manual_command[:]=0;manual_received=now
                         continue
@@ -226,6 +228,13 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                                 clock.reset();resume_pose=True;recenter_at=now+.4
                                 manual_command[:]=0;manual_received=now
                                 if navigation is not None:navigation.set_command([0,0,0],now)
+                        continue
+                    if raw[:4]==b'G1UP':
+                        if len(raw)==164:
+                            stamp=struct.unpack_from('<Q',raw,4)[0]/1e9
+                            values=np.frombuffer(raw,dtype='<f4',offset=12).copy()
+                            if np.isfinite(values).all() and 0<=now-stamp<.5 and stamp>quest_upper_at:
+                                quest_upper=values;quest_upper_at=stamp
                         continue
                     if raw[:4]==b'G1CY' and len(raw)==8:
                         requested=struct.unpack_from('<I',raw,4)[0]
@@ -334,6 +343,9 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                         navigation.tick(current,tracker.data.time,now,tracker.dt)
                         if hands and getattr(tracker,'inspire',False):tracker.set_fingers(hands[-1][1])
                         tracker.ready=True
+                        if nav_upper is not None and carry_mode and quest_upper is not None and now-quest_upper_at<.5:
+                            nav_upper.update_arms(quest_upper[:14],tracker.dt)
+                            if getattr(tracker,"inspire",False):tracker.set_fingers(quest_upper[14:])
                         if nav_upper is not None and carry_mode and buffer.samples and now-buffer.samples[-1][0]<.5:
                             selected=now-clock.minimum_delay
                             if buffer.samples[0][0]<=selected<=buffer.samples[-1][0]:
@@ -383,14 +395,14 @@ def control_loop(tracker,args,sock,snapshot,lock,stop,navigation=None):
                 if nav_blocked and navigation.mode==0:status=nav_blocked
                 if bar is not None:bar.update(tracker.data)
                 with lock:snapshot.update(activity=tracker.crowd.activity_status() if getattr(tracker,'crowd',None) else None,players=tracker.players.status() if getattr(tracker,'players',None) else None,v=tracker.data.qvel.copy(),speed_m_s=float(np.linalg.norm(tracker.data.qvel[:2])),bar=bar.state() if bar else None,mocap_pos=tracker.data.mocap_pos.copy(),mocap_quat=tracker.data.mocap_quat.copy(),q=tracker.data.qpos.copy(),state=status,frames=tracker.frames,fallen=tracker.fallen,hz=hz,
-                                          delay=effective_delay,minimum_delay=clock.minimum_delay,paused=paused,carry_mode=carry_mode,head_view=head_view)
+                                          delay=effective_delay,minimum_delay=clock.minimum_delay,paused=paused,carry_mode=carry_mode,upper_source=('D415 + QUEST' if buffer.samples and now-buffer.samples[-1][0]<.5 else 'QUEST' if now-quest_upper_at<.5 else 'WAITING FOR QUEST'),head_view=head_view)
             if now-last_report>=1:
                 hz=(tracker.frames-last_frames)/(now-last_report)
                 state=dict(timestamp=now,backend=args.backend,state=status,frames=tracker.frames,fallen=tracker.fallen,
                     players=tracker.players.status() if getattr(tracker,'players',None) else None,
                     crowd=tracker.crowd.status() if getattr(tracker,'crowd',None) else None,
                     autopilot=autopilot.status() if autopilot else dict(enabled=False),operator_age_s=float(now-last_operator_received) if np.isfinite(last_operator_received) else None,
-                    mode=mode,paused=paused,carry_mode=carry_mode,head_view=head_view,policy_device=getattr(tracker,'device','cpu'),navigation_mode=navigation.mode if navigation else 0,
+                    mode=mode,paused=paused,carry_mode=carry_mode,fullbody_reference_age_s=float(now-buffer.samples[-1][0]) if buffer.samples else None,quest_upper_age_s=float(now-quest_upper_at) if quest_upper_at>0 else None,wall_time_monotonic=now,head_view=head_view,policy_device=getattr(tracker,'device','cpu'),navigation_mode=navigation.mode if navigation else 0,
                     planner_ms=navigation.planner.last_ms if navigation else None,
                     planner_calls=navigation.calls if navigation else 0,
                     buffer_delay_s=clock.minimum_delay,effective_delay_s=effective_delay,
@@ -588,7 +600,7 @@ def main():
                     cv2.rectangle(frame,(5,8),(395,120 if state.get('activity') else 98),(22,22,22),-1)
                     color=(255,100,90) if state['fallen'] else (80,225,170) if status in ('PHYSICS LIVE','WALK','RUN') else (245,195,80)
                     delay_text=f'{state["delay"]*1000:.0f}ms' if state['delay'] is not None else '--'
-                    control_text=('CARRY + LIVE ARMS' if state.get('carry_mode') else 'NORMAL GAIT') if status in ('WALK','RUN','STOPPING FOR POSE','STOPPED: WAITING FOR POSE') else f'{args.backend} | delay {delay_text} (min {state["minimum_delay"]*1000:.0f})'
+                    control_text=('CARRY: '+state.get('upper_source','WAITING FOR QUEST') if state.get('carry_mode') else 'NORMAL GAIT') if status in ('WALK','RUN','STOPPING FOR POSE','STOPPED: WAITING FOR POSE') else f'{args.backend} | delay {delay_text} (min {state["minimum_delay"]*1000:.0f})'
                     for label,y in [(status,34),(control_text,60),
                                     (f'{state["hz"]:.0f}Hz | {state.get("speed_m_s",0):.2f}m/s | step {state["frames"]}',85)]:
                         cv2.putText(frame,label,(12,y),cv2.FONT_HERSHEY_SIMPLEX,.48,color,1,cv2.LINE_AA)

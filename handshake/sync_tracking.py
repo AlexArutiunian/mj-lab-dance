@@ -4,6 +4,7 @@ This aligns arrival times, not sensor exposure times: Wi-Fi latency remains
 unknown until a moving-person temporal calibration is measured.
 """
 from collections import deque
+import os
 import socket
 import threading
 import time
@@ -13,7 +14,8 @@ from .quest_tracking import PACKET
 
 
 class QuestBuffer:
-    def __init__(self, port=10081, max_skew_ms=50):
+    def __init__(self, port=None, max_skew_ms=50):
+        if port is None:port=int(os.environ.get("G1_QUEST_BUFFER_PORT","10081"))
         self.rows=deque(maxlen=900)
         self.max_skew_ns=int(max_skew_ms*1e6)
         self.lock=threading.Lock()
