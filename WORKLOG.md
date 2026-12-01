@@ -602,3 +602,9 @@ check on7916geom scene median/p95 .46/.55ms, no whole-world FPS claim.
 - Preserved parallel NPC voice/brain edits and APK integration. Added per-desktop observer validation, own talk leases, loopback-only NPC proxy, local text/audio reply panel in LAN game. Native Quest defaults remain backward compatible. Updated existing idle NPC service to desktop-observer protocol without restarting the physical world. No new paid API calls.
 -69 targeted regressions passed; sports startup --check passes. Two Chrome clients + all sports actors + mock local brain: PC1 focus and FAQ reply, PC2 cannot take lease, end closes conversation, gallery changes dancer. No NaN/warnings/failures in65.6s wall test. Heavy profile35.4s sim (~0.54RTF), performance limit documented rather than hidden by skipped physics.
 - Primary sources/revisions and deferred Go2 Atomic/DribbleBot/APEX/ice work documented in handshake/SPORTS_WORLD_RU.md. Private recordings, weights, keys and runtime logs remain outside commits.
+
+## 2026-12-01 Launch timeout and lightweight default
+
+- Fixed USB preference and removed am-start -W: XR first-frame wait no longer aborts all physics/PC clients. Handle timeout with process probe and keep the shared session alive. Actual device log: launch blocked by Horizon OS system dialog; no blind confirmation sent.
+- Sports defaults compact population and Omni disabled; --full restores previous maximum roster. All60 G1 Moves remain in gallery. LAN links surfaced in launcher terminal.
+- Unoccupied avatars keep50Hz SONIC but skip unnecessary locomotion planner until joined. Three60s seeds upright/no warnings, extra seed0 displacement1.7cm. Constant-PD experiment fell and was discarded; no physics/feedback freezes shipped. Live Quest lightweight performance still to be measured.

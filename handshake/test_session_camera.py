@@ -42,3 +42,26 @@ def test_optional_npc_voice_failure_never_terminates_physics(capsys):
 def test_required_process_failures_are_not_hidden(name,required):
     with pytest.raises(RuntimeError,match=name):
         check_children([(name,child(1))],Path('/logs'),required,set())
+
+
+def test_quest_management_prefers_usb():
+    from .launch_session import quest_serial
+    assert quest_serial(['10.42.0.119:5555','USB123'],'10.42.0.119')=='USB123'
+    assert quest_serial(['10.42.0.119:5555'],'10.42.0.119')=='10.42.0.119:5555'
+    assert quest_serial([],'10.42.0.119') is None
+
+
+def test_quest_start_never_waits_for_xr_first_frame():
+    from .launch_session import open_quest
+    with patch('handshake.launch_session.adb',return_value=SimpleNamespace(returncode=0,stdout='Starting: Intent',stderr='')) as run:
+        assert open_quest('USB123')
+        assert '-W' not in run.call_args.args
+        assert run.call_args.args[:2]==('-s','USB123')
+
+
+def test_quest_start_timeout_preserves_running_client_and_never_raises():
+    from .launch_session import open_quest
+    with patch('handshake.launch_session.adb',side_effect=[subprocess.TimeoutExpired('start',20),SimpleNamespace(returncode=0,stdout='1234',stderr='')]):
+        assert open_quest('USB123')
+    with patch('handshake.launch_session.adb',side_effect=subprocess.TimeoutExpired('adb',20)):
+        assert not open_quest('USB123')

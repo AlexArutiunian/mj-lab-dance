@@ -83,7 +83,7 @@ class Lobby:
         with self.condition:
             slot = self.slots[i]; active = bool(slot.lease) and self.clock()-slot.seen < .35
             result = dict(keys=slot.keys if active else frozenset(), yaw=slot.yaw, pitch=slot.pitch,
-                          view=slot.view, active=active, reset=slot.reset)
+                          view=slot.view, active=active, occupied=bool(slot.lease) and self.clock()-slot.seen<60, reset=slot.reset)
             slot.reset = False
             return result
 

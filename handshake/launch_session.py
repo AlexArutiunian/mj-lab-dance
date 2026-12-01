@@ -50,6 +50,33 @@ def adb(*args, timeout=12):
     return subprocess.run(['adb', *args], capture_output=True, text=True, timeout=timeout)
 
 
+def quest_serial(serials,host):
+    """Use the attached cable for management instead of a slower Wi-Fi transport."""
+    return next((s for s in serials if ':' not in s),None) or (host+':5555' if host+':5555' in serials else next(iter(serials),None))
+
+
+def open_quest(serial):
+    """Request startup without waiting for an XR frame (the HMD may be asleep).
+
+    A delayed client must never tear down the shared world and browser clients.
+    """
+    try:
+        result=adb('-s',serial,'shell','am','start','-a','android.intent.action.MAIN','-c','org.khronos.openxr.intent.category.IMMERSIVE_HMD','-n',PACKAGE+'/.MainActivity',timeout=20)
+        if result.returncode or 'Error' in result.stdout:
+            print('Quest: команда открытия не принята; мир продолжает работать. '+(result.stdout+result.stderr).strip(),flush=True)
+            return False
+        return True
+    except subprocess.TimeoutExpired:
+        try:
+            result=adb('-s',serial,'shell','pidof',PACKAGE,timeout=4)
+            if result.returncode==0 and result.stdout.strip():
+                print('Quest уже запустил приложение; ADB не дождался ответа.',flush=True)
+                return True
+        except subprocess.TimeoutExpired:pass
+        print('Quest пока не подтвердил открытие. Мир и ПК-клиенты продолжают работать; разбуди шлем и открой G1Teleop.',flush=True)
+        return False
+
+
 
 def camera_available(python):
     """Probe devices without loading any pose models or opening a stream."""
@@ -165,7 +192,7 @@ def main():
     adb('connect', args.host + ':5555')
     devices = adb('devices').stdout.splitlines()[1:]
     serials = [line.split()[0] for line in devices if '\tdevice' in line]
-    serial = args.host + ':5555' if args.host + ':5555' in serials else next(iter(serials), None)
+    serial = quest_serial(serials,args.host)
     if serial is None:
         raise SystemExit('Quest не найден. Включи его, подключи USB и разреши USB debugging. Затем повтори sh run.sh.')
     if voice_enabled:
@@ -234,12 +261,16 @@ def main():
             files.append(out)
             child = subprocess.Popen(cmd, cwd=ROOT, env=child_env, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
             children.append((name, child))
-        result = adb('-s', serial, 'shell', 'am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c', 'org.khronos.openxr.intent.category.IMMERSIVE_HMD', '-n', PACKAGE + '/.MainActivity')
-        if result.returncode or 'Error' in result.stdout:
-            raise RuntimeError('Не удалось открыть Quest: ' + result.stdout + result.stderr)
-        print('Приложение открыто. Загрузка моделей занимает некоторое время. Старт на паузе: A / RESUME. X: руки NORMAL/CARRY. Остановка: Ctrl+C.')
+        launched=open_quest(serial)
+        print(('Команда открытия Quest отправлена. ' if launched else 'Ожидаю Quest; сессия остаётся запущенной. ')+'Загрузка моделей занимает некоторое время. Старт на паузе: A / RESUME. X: руки NORMAL/CARRY. Остановка: Ctrl+C.')
+        world_output=open(logs/'world.log','r');files.append(world_output)
+        if int(env.get('G1_DESKTOP_PLAYERS','0'))>0:
+            print('Ссылки для ПК появятся здесь после подготовки мира.',flush=True)
         while True:
             check_children(children,logs,args.camera=='required',warned)
+            for line in world_output:
+                if line.startswith('LAN ('):print('Вход с ПК: '+line.split(': ',1)[1].strip(),flush=True)
+                elif line.startswith('G1 Moves:'):print(line.strip(),flush=True)
             time.sleep(1)
     except KeyboardInterrupt:
         print('\nОстанавливаю сессию…')

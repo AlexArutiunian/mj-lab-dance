@@ -102,4 +102,17 @@ class PhysicsTest(unittest.TestCase):
         self.assertEqual(h.frames,frames+1)
         self.assertEqual(len(h.timings),infer_count)
 
+    def test_idle_reference_skips_planner_and_join_does_not_move_robot(self):
+        import numpy as np
+        h=self.hero;p=h.players
+        h.reset(np.r_[0,0,.78,1,0,0,0,h.default])
+        p.prepare(h.data.time)
+        assert all(not row['navigation_started'] for row in p.rows)
+        assert all(row['nav'].active is None for row in p.rows)
+        before=h.data.qpos.copy();vel=h.data.qvel.copy()
+        self.lobby.join(self.lobby.token)
+        p.prepare(h.data.time)
+        assert p.rows[0]['navigation_started'] and not p.rows[1]['navigation_started']
+        np.testing.assert_array_equal(h.data.qpos,before);np.testing.assert_array_equal(h.data.qvel,vel)
+
 if __name__=='__main__':unittest.main()

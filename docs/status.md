@@ -1,5 +1,13 @@
 # Project status
 
+2026-12-01 Follow-up launch/load fix: sports default now compact + Omni off,
+full roster opt-in via --full. USB preferred for ADB management, nonblocking
+XR launch; client timeout no longer tears down world. Actual Quest log shows
+Horizon OS system-dialog gate, needs user dismissal in headset. LAN URLs
+forwarded into supervisor terminal. Unoccupied desktop avatars retain50Hz
+SONIC feedback, defer locomotion planner until join;3x60s idle passes, seed0
+drift1.7cm. Live lightweight Quest performance not yet measured.
+
 2026-12-01 Sports + shared clients integration: all60 G1 Moves exports pinned,
 60 full clips/59 three-cycle passes (seed0); four actors and explicit per-actor
 reset gallery. HUSKY common adapter3x360s: six continuous laps, no falls or

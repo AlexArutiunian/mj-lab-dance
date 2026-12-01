@@ -66,6 +66,7 @@ class Players:
         self.data.qfrc_applied[dofs]=0;self.data.xfrc_applied[bodies]=0;self.data.ctrl[c.body_a]=0
         c._reset_feedback(q);row['nav'].enter(q,time.monotonic());row['nav'].mode=1
         row['target']=c.default.copy();row['fallen']=False;row['low_time']=0.
+        row['navigation_started']=False
         mujoco.mj_forward(self.model,self.data)
 
     def reset(self):
@@ -90,7 +91,12 @@ class Players:
             movement=np.array([forward*(1.8 if run else .7),side*.4],float)
             if forward and side:movement/=math.sqrt(2)
             if row['fallen']:movement[:]=0;turn=0
-            nav.set_command([*movement,turn],now);nav.tick(q,t,now,c.dt)
+            if cmd['occupied'] and not row['navigation_started']:
+                # The avatar has remained under full-rate SONIC feedback. Start
+                # only its reference planner when someone actually joins.
+                nav.enter(q,now);row['navigation_started']=True
+            nav.set_command([*movement,turn],now)
+            if row['navigation_started']:nav.tick(q,t,now,c.dt)
             row['target']=c.compute_control(nav,t)
 
     def apply(self):
@@ -104,6 +110,7 @@ class Players:
     def status(self):
         active={i for i,*_ in self.lobby.views()}
         return [dict(player=i+1,connected=i in active,xy=self.pose(row)[:2].tolist(),
+                     reference_mode='navigation' if row['navigation_started'] else 'standing_reference',
                      fallen=row['fallen'],navigation_mode=row['nav'].mode,
                      planner_error=row['nav'].error,
                      speed=float(np.linalg.norm(self.data.qvel[row['controller'].root_v:row['controller'].root_v+2])))
