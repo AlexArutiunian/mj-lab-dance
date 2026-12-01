@@ -55,6 +55,12 @@ def test_leaflet_browser_map_layers_location_buttons_and_heading(tmp_path):
                 assert int(page.evaluate("getComputedStyle(map.getPane('basemap')).zIndex"))<int(page.evaluate("getComputedStyle(map.getPane('overlayPane')).zIndex"))
                 page.goto(f'http://127.0.0.1:{server.server_port}/?panel=1');page.wait_for_function('window.mapReady===true')
                 assert not page.locator('nav').is_visible()
+                entries=page.evaluate('g1MapTargets()')
+                assert len(entries)==page.evaluate('Object.keys(goalTargets).length')<=16
+                rects=sorted([row['rect'] for row in entries],key=lambda r:r[1])
+                assert all(a[3]<=b[1] for a,b in zip(rects,rects[1:]))
+                assert page.locator('[data-target-id="warehouse"]').is_visible()
+                assert page.locator('.leaflet-tooltip.place').count()==0
                 assert not errors
             finally:browser.close()
     finally:server.shutdown();server.server_close();thread.join(timeout=2)

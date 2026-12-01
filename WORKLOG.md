@@ -431,3 +431,23 @@ walk-home -> rest/repeat. No qpos resets between attempts. Fallen/blocked
 actors stop. Three walking patrols replaced, preserving total19; compact
 keeps15. This new skill handoff is NOT tested, and no quality claim is made.
 No tests, simulation or Quest start after stop request. Save/push only.
+
+
+2026-12-01 warehouse staging: inspected adjacent local ACT conversation and
+training README for context only. No private/commercial geometry, data or
+checkpoints copied. Open source Kenney Factory Kit 3.0, author-uploaded CC0
+archive SHA256 pinned, 4.5 MB cache; seven selected models converted to MJCF
+with shared palette and exact source provenance. Scene beyond dance studio,
+center(-14,119), open 3m entry, 6m stationary belt, scanner, console, three
+open bins, static inventory, four physical80g parcels, G1/small-arm mount
+sites. No sorting robots/policies or automatic activation implemented.
+Road, map and costmap extended to warehouse;15 gaze targets fit16 capacity.
+CPU qualification --district passes, MuJoCo3.5.0, dt.004,num_envs1,seed0,
+zero initial penetration/warnings, stable parcels and open-bin drop tests.
+District compile+entry ray+planned route verified, without NPC policies.
+Separate scene 8 meshes/2844 vertices/88geoms/24DOF. Three map/browser tests
+and nine camera/scene/budget tests pass; 13 autopilot tests, including two
+browser confirmation tests, also pass (25 total). Old tooltip selector
+updated to the explicit destination sidebar. Static renders inspected; no full
+Quest launch or city FPS claim. Repro: python -m handshake.check_warehouse
+--district; --render for OpenGL images. Public handoff: WAREHOUSE_RU.md.

@@ -21,6 +21,6 @@ def targets(features):
             if doors:
                 entry=min(doors,key=lambda q:q[0]);goal=[entry[0]-1.5,entry[1]]
         if goal is None:continue
-        caption={'restaurant':'CAFE ENTRY','entrance_hall':'DOOR HALL ENTRY','workshop':'WORKSHOP ENTRY','gym':'GYM ENTRY','dance_studio':'DANCE ENTRY','station':'STATION','start':'START','go2_stunt':'GO2 BACKFLIP','robot_walk':'H1 / GO2','h2_exhibit':'H2 EXHIBIT ENTRY'}.get(key,f"HOUSE {p.get('house','')} ENTRY")
+        caption={'warehouse':'WAREHOUSE ENTRY','restaurant':'CAFE ENTRY','entrance_hall':'DOOR HALL ENTRY','workshop':'WORKSHOP ENTRY','gym':'GYM ENTRY','dance_studio':'DANCE ENTRY','station':'STATION','start':'START','go2_stunt':'GO2 BACKFLIP','robot_walk':'H1 / GO2','h2_exhibit':'H2 EXHIBIT ENTRY'}.get(key,f"HOUSE {p.get('house','')} ENTRY")
         result.append(dict(id=key,index=len(result)+1,name=p['name'],goal=goal,point=point,caption=caption))
     return result

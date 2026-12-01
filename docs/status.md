@@ -1,5 +1,14 @@
 # Project status
 
+2026-12-01 warehouse: added open Kenney Factory Kit CC0 warehouse north of
+the dance studio. Stationary 6 m belt, open receiving bins, four physical
+parcels, reserved G1 and small-arm work cells. No commercial sorter assets
+or private checkpoints copied; no sorting policy loaded. CPU qualification
+passes initial overlap, resting parcels and bin drop checks. District
+compile/entrance and planned route verified; 15 map targets, disjoint rows.
+25 targeted/browser tests pass. Static renders inspected, no live Quest or
+full-city FPS validation. See [warehouse handoff](../handshake/WAREHOUSE_RU.md).
+
 2026-11-30 end-of-day, UNTESTED latest changes: four Go2 acrobat lanes with
 a flip/walk-home/rest cycle replace three patrols (full total remains 19).
 Map destination sidebar replaces overlapping permanent labels; gaze uses

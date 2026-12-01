@@ -30,6 +30,8 @@ def main():
     if os.environ.get('G1_WORLD','district')=='district':
         from .district_assets import SLUGS,ROOT as ASSETS
         paths += [str(ASSETS/'mjcf'/slug/'model.xml') for slug in SLUGS]
+        from .warehouse_assets import ROOT as WAREHOUSE,SLUGS as WAREHOUSE_SLUGS
+        paths += [str(WAREHOUSE/'mjcf'/slug/'model.xml') for slug in WAREHOUSE_SLUGS]+[str(WAREHOUSE/'provenance.json')]
         paths += [str(Path.home()/f'.cache/g1-world/assets/scenes/procthor-10k-train/train_{i}_ceiling.xml') for i in (0,1,2)]
     if os.environ.get('G1_WORLD','district')=='district' and os.environ.get('G1_CROWD','1')=='1':
         paths += [str(Path.home()/'.cache/g1-world/crowd'/f) for f in ['boxing.npz','boxing.onnx','boxing.json']]

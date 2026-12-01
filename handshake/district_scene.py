@@ -69,8 +69,8 @@ def add_district(spec,scene_path):
         g.quat=[np.cos(yaw/2),0,0,np.sin(yaw/2)]
     # Extend the existing street with unobstructed sidewalks and crosswalks.
     for name,x,width,color in [('road',0,2,(.12,.14,.16,1)),('walk_e',3.4,1.3,(.57,.56,.52,1)),('walk_w',-4,1.7,(.57,.56,.52,1))]:
-        world.add_geom(name='district_'+name,type=mujoco.mjtGeom.mjGEOM_BOX,pos=[x,42,.004],size=[width,58,.001],rgba=color,group=2,contype=0,conaffinity=0)
-    for y in range(-12,100,4):
+        world.add_geom(name='district_'+name,type=mujoco.mjtGeom.mjGEOM_BOX,pos=[x,58,.004],size=[width,74,.001],rgba=color,group=2,contype=0,conaffinity=0)
+    for y in range(-12,132,4):
         world.add_geom(name=f'district_line{y}',type=mujoco.mjtGeom.mjGEOM_BOX,pos=[0,y,.007],size=[.04,.8,.001],rgba=[.95,.88,.64,1],group=2,contype=0,conaffinity=0)
     for y in [4,27,47,65]:
         for x in np.arange(-1.6,1.8,.55):
@@ -156,6 +156,14 @@ def add_district(spec,scene_path):
         solid('studio_panel_'+str(y),[-19.87,y,1.6],[.025,.85,.95],(.55,.7,.75,1))
     for y in [92.5,96]:
         g=solid('studio_mark_'+str(y),[-14,y,.012],[1.35,1.35,.002],(.29,.25,.22,1));g.contype=0;g.conaffinity=0
+    zone=VENUES['warehouse'];room('warehouse',zone['center'],zone['half'],zone['openings'])
+    warehouse_floor=next(g for g in spec.geoms if g.name=='warehouse_floor')
+    warehouse_floor.material='';warehouse_floor.rgba=[.4,.43,.45,1]
+    label('warehouse','WAREHOUSE / SORTING',[-7.85,119,3.2])
+    label('warehouse_mode','SORTING OFF / СОРТИРОВКА ВЫКЛ',[-7.85,119,2.5])
+    solid('warehouse_path',[-6,119,-.015],[2,1.5,.015],(.56,.55,.5,1))
+    from .warehouse_scene import add_warehouse
+    info['warehouse']=add_warehouse(spec)
     add_bar_items(spec)
     return info
 

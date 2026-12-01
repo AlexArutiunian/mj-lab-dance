@@ -1,6 +1,7 @@
 """Shared metric placements used by both MuJoCo and the Leaflet map."""
 EXTRA_HOUSES = ((0,22), (2,38), (1,66))
 VENUES = {
+    'warehouse': dict(title='Склад и сортировка', center=(-14,119), half=(6,11), openings=((119,3),)),
     'restaurant': dict(title='Кафе и бар', center=(-14,4), half=(6,6), openings=((4,1.35),)),
     'entrance_hall': dict(title='Входной зал', center=(-14,27), half=(6,9), openings=((21,2.5),(27,1.7),(33,3.3))),
     'gym': dict(title='Спортзал и ринг', center=(-14,-12), half=(6,6), openings=((-12,3),)),
